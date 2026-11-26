@@ -47,7 +47,9 @@ app.include_router(projects_router)
 
 @app.get("/health")
 async def health_check():
-    return {"status": "ok"}
+    from app.queue.status import queue_health
+
+    return {"status": "ok", "queue": await queue_health()}
 
 
 @app.get("/health/slots")

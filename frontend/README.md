@@ -20,7 +20,7 @@ http://localhost:5173
 
 1. **New project**
 2. Type a brief (or a change: `VO text: …`, `BGM: …`, `mix`)
-3. **Regen VO audio** / **Regen BGM** / **Mix**
+3. **Regen VO audio** / **Regen BGM** / **Mix** — chips show `queued` / `running` / `done` (UI polls while BullMQ workers run)
 
 Uploads are API-only for now (`POST /api/projects/{id}/assets`).
 

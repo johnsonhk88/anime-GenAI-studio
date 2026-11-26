@@ -18,6 +18,8 @@ class TestSettings:
         assert settings.llm_profile is None
         assert settings.seedance_backend == "openrouter"
         assert settings.langsmith_tracing is False
+        assert settings.queue_backend == "inline"
+        assert settings.queue_name == "workflow"
 
     def test_env_override(self, monkeypatch):
         monkeypatch.setenv("DEFAULT_MODE", "local")
@@ -95,6 +97,15 @@ class TestGetSettings:
         reset_settings()
         settings = get_settings()
         assert settings.mock_providers is True
+
+    def test_rejects_unknown_queue_backend(self, monkeypatch):
+        monkeypatch.chdir("/tmp")
+        monkeypatch.setenv("MOCK_PROVIDERS", "true")
+        monkeypatch.setenv("QUEUE_BACKEND", "celery")
+        reset_settings()
+        with pytest.raises(ConfigurationError) as exc_info:
+            get_settings()
+        assert "QUEUE_BACKEND" in str(exc_info.value)
 
     def test_caches_settings_instance(self, monkeypatch):
         monkeypatch.setenv("MOCK_PROVIDERS", "true")

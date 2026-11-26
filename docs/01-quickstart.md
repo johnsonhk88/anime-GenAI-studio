@@ -52,6 +52,8 @@ http://localhost:5173 — Vite proxies `/api` to `:8000`.
 
 Same thing via curl: [08-workflow.md](08-workflow.md).
 
+Jobs run **in-process** with the default `QUEUE_BACKEND=inline`. To enqueue through Redis and leave the UI responsive, follow [09-continuous-workflow.md](09-continuous-workflow.md).
+
 ## 3. Tests
 
 ```bash
@@ -87,6 +89,7 @@ curl -s -X POST http://localhost:8000/generate \
 
 ## 6. Next
 
+- Keep it running (Redis + worker): [09-continuous-workflow.md](09-continuous-workflow.md)
 - Film objects and jobs: [08-workflow.md](08-workflow.md)
 - Real Seedance / GPT Image: [04-cloud-providers.md](04-cloud-providers.md)
 - Local Omni / vLLM: [03-local-engines.md](03-local-engines.md)

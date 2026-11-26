@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { api } from "./api.js";
+import { useEffect, useRef, useState } from "react";
+import { api, jobsPending } from "./api.js";
 
 const TABS = ["storyboard", "characters", "scenes", "objects", "vo", "bgm"];
 
@@ -10,13 +10,30 @@ export default function App() {
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const pollRef = useRef(0);
+
+  async function followJobs(id, snapshot) {
+    const token = ++pollRef.current;
+    let next = snapshot;
+    setProject(next);
+    while (jobsPending(next)) {
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      if (token !== pollRef.current) return;
+      next = await api.getProject(id);
+      if (token !== pollRef.current) return;
+      setProject(next);
+    }
+  }
 
   async function refreshList() {
     setProjects(await api.listProjects());
   }
 
   async function openProject(id) {
-    setProject(await api.getProject(id));
+    pollRef.current += 1;
+    const loaded = await api.getProject(id);
+    setProject(loaded);
+    followJobs(id, loaded).catch((e) => setError(e.message));
   }
 
   useEffect(() => {
@@ -24,6 +41,7 @@ export default function App() {
   }, []);
 
   async function onCreate() {
+    pollRef.current += 1;
     setBusy(true);
     setError("");
     try {
@@ -45,9 +63,9 @@ export default function App() {
     setError("");
     try {
       const result = await api.chat(project.id, draft.trim());
-      setProject(result.project);
       setDraft("");
       await refreshList();
+      followJobs(project.id, result.project).catch((e) => setError(e.message));
     } catch (err) {
       setError(err.message);
     } finally {
@@ -61,7 +79,7 @@ export default function App() {
     setError("");
     try {
       const result = await api.job(project.id, type);
-      setProject(result.project);
+      followJobs(project.id, result.project).catch((e) => setError(e.message));
     } catch (err) {
       setError(err.message);
     } finally {
@@ -147,6 +165,18 @@ export default function App() {
             Mix
           </button>
         </div>
+        {project && (project.jobs || []).length > 0 && (
+          <div className="job-chips">
+            {[...(project.jobs || [])]
+              .slice(-8)
+              .reverse()
+              .map((j) => (
+                <span key={j.id} className={`chip ${j.status}`} title={j.error || j.type}>
+                  {j.type} · {j.status}
+                </span>
+              ))}
+          </div>
+        )}
         <Board tab={tab} project={project} />
       </section>
     </div>

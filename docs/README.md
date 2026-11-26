@@ -17,6 +17,7 @@ There are **two layers**:
 | 6 | [HTTP API](06-api.md) | `/api/projects`, `/health`, `/generate` |
 | 7 | [Troubleshooting](07-troubleshooting.md) | Keys, ports, DB, UI, mock fallback |
 | 8 | [Workflow](08-workflow.md) | Chat, scenes, objects, VO, BGM, mix |
+| 9 | [Continuous workflow](09-continuous-workflow.md) | Redis, BullMQ worker, daily loop |
 
 Env: [`backend/.env.example`](../backend/.env.example)  
 UI: [`frontend/README.md`](../frontend/README.md)  

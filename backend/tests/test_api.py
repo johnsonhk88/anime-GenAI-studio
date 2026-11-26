@@ -8,7 +8,9 @@ class TestHealthEndpoint:
     def test_health_returns_ok(self, test_client):
         resp = test_client.get("/health")
         assert resp.status_code == status.HTTP_200_OK
-        assert resp.json() == {"status": "ok"}
+        data = resp.json()
+        assert data["status"] == "ok"
+        assert data["queue"]["backend"] == "inline"
 
     def test_health_method_not_allowed(self, test_client):
         resp = test_client.post("/health")

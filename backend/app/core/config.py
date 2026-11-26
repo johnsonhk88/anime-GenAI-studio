@@ -75,6 +75,13 @@ class Settings(BaseSettings):
     database_url: str = "sqlite:///./data/workflow.db"
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
 
+    # Job queue: inline (in-process) | bullmq (Redis worker)
+    queue_backend: str = "inline"
+    redis_url: str = "redis://127.0.0.1:6379/0"
+    queue_name: str = "workflow"
+    queue_concurrency: int = 1
+    queue_attempts: int = 3
+
     langsmith_tracing: bool = False
     langsmith_api_key: Optional[str] = None
 
@@ -153,6 +160,17 @@ def _validate_settings(settings: Settings) -> None:
             f"SEEDANCE_BACKEND must be one of {SEEDANCE_BACKENDS}, got '{settings.seedance_backend}'"
         )
     settings.seedance_backend = backend
+
+    queue_backend = (settings.queue_backend or "inline").lower()
+    if queue_backend not in {"inline", "bullmq"}:
+        raise ConfigurationError(
+            f"QUEUE_BACKEND must be 'inline' or 'bullmq', got '{settings.queue_backend}'"
+        )
+    settings.queue_backend = queue_backend
+    if settings.queue_concurrency < 1:
+        raise ConfigurationError("QUEUE_CONCURRENCY must be >= 1")
+    if settings.queue_attempts < 1:
+        raise ConfigurationError("QUEUE_ATTEMPTS must be >= 1")
 
     if settings.mock_providers:
         return

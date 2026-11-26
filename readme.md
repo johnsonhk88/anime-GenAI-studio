@@ -39,6 +39,8 @@ e.g. `Dark-fantasy 30s short: scarred swordsman vs temple spirit, rain, 16:9.`
 
 Then: `VO text: …` · Regen VO audio · Regen BGM · Mix.
 
+Jobs run in-process unless you set `QUEUE_BACKEND=bullmq` and start Redis + `python -m app.worker`. Day-to-day loop: [docs/09-continuous-workflow.md](docs/09-continuous-workflow.md).
+
 Tests: `cd backend && pytest tests/ -v` (73+).
 
 ---
@@ -82,6 +84,7 @@ Env `LLM_PROFILE` / `IMAGE_PROVIDER` / `VIDEO_PROVIDER` / `TTS_PROFILE` override
 |-------|-----------|
 | [Quickstart](docs/01-quickstart.md) | Install, UI, mocks, tests |
 | [Workflow](docs/08-workflow.md) | Chat, boards, jobs, SQLite/Postgres |
+| [Continuous workflow](docs/09-continuous-workflow.md) | Redis, BullMQ worker, daily loop |
 | [HTTP API](docs/06-api.md) | `/api/projects` and legacy `/generate` |
 | [Modes and slots](docs/02-modes-and-slots.md) | Engine routing |
 | [Local engines](docs/03-local-engines.md) | LM Studio, vLLM, Omni, SGLang, Strata, Comfy |
@@ -101,19 +104,20 @@ Index: [docs/README.md](docs/README.md)
 frontend/                  Cutting Room UI (Vite + React)
 backend/app/api/          workflow REST
 backend/app/workflow/     chat director, jobs, mix stub
+backend/app/queue/        Redis/BullMQ enqueue + worker
 backend/app/db/            SQLAlchemy models (SQLite default)
 backend/app/services/     llm / image / video / tts / music
 backend/app/agents/       optional Deep Agents coordinator
 docs/
-docker-compose.yml         optional Postgres + Redis
+docker-compose.yml         optional Postgres + Redis (BullMQ broker)
 ```
 
 ---
 
 ## Roadmap
 
-- **Now**: chat workflow + mock jobs; service adapters exist
-- **Next**: real BGM model, per-panel Seedance, lock/edit in UI, queue (Celery or BullMQ)
+- **Now**: chat workflow + mock jobs; Redis/BullMQ queue; service adapters exist
+- **Next**: real BGM model, per-panel Seedance, lock/edit in UI
 - **Later**: richer uploads, checkpoints, Docker app stack
 
 ---

@@ -19,8 +19,8 @@ alembic>=1.14.0
 asyncpg>=0.30.0
 psycopg2-binary>=2.9.0
 
-# Task Queue (Phase 3)
-celery[redis]>=5.4.0
+# Task Queue (Redis + BullMQ)
+bullmq>=3.6.0
 redis>=5.2.0
 
 # Optional cloud SDKs (image/video also use raw HTTP)

@@ -188,6 +188,38 @@ textarea {
   color: var(--paper);
 }
 
+.job-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  padding: 0.5rem 0.8rem 0;
+}
+
+.chip {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 0.68rem;
+  border: 1px solid var(--rule);
+  padding: 0.2rem 0.45rem;
+}
+
+.chip.queued {
+  color: var(--mute);
+}
+
+.chip.running {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.chip.done {
+  color: #2f6b3a;
+}
+
+.chip.failed {
+  color: var(--accent);
+  background: #f3e0d8;
+}
+
 .cards {
   list-style: none;
   margin: 0.8rem;

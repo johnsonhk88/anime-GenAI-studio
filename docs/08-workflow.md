@@ -36,11 +36,13 @@ npm install && npm run dev
 
 http://localhost:5173
 
+With `QUEUE_BACKEND=bullmq`, also run `python -m app.worker` and Redis ([09](09-continuous-workflow.md)).
+
 ## First-slice behavior
 
 1. New project  
 2. Chat a brief (no file required) → panels, characters, scenes, objects, VO lines, BGM cue  
-3. Jobs run **in-process** on that request: VO audio (TTS tool / mock path) + BGM (silent WAV)  
+3. Jobs: VO audio (TTS tool / mock path) + BGM (silent WAV). With `QUEUE_BACKEND=inline` they finish on that request; with `bullmq` they go to Redis and `python -m app.worker`  
 4. Follow-ups (English keywords): `VO text: …`, `regen VO audio`, `BGM: taiko`, `scene`, `object` / `prop`, `mix`  
 5. Mix stub: `{ clips, vo, bgm, duck_bgm_under_vo }` — real mux when clip files exist  
 
@@ -84,11 +86,23 @@ docker compose up -d postgres
 DATABASE_URL=postgresql+psycopg2://anime:anime@localhost:5432/anime_workflow
 ```
 
-Redis in compose is for a future worker. Jobs are **not** Celery/BullMQ yet.
+## Queue (Redis + BullMQ)
+
+```bash
+docker compose up -d redis
+```
+
+```env
+QUEUE_BACKEND=bullmq
+REDIS_URL=redis://127.0.0.1:6379/0
+```
+
+Third terminal: `python -m app.worker` from `backend/`. Full loop: [09-continuous-workflow.md](09-continuous-workflow.md).
+
+Pytest keeps `QUEUE_BACKEND=inline` (no Redis).
 
 ## Not in this slice
 
 - Real BGM model  
 - Per-panel Seedance / H3 clips  
-- Lock checkboxes and inline prompt editors (use chat + regen buttons)  
-- Background queue
+- Lock checkboxes and inline prompt editors (use chat + regen buttons)

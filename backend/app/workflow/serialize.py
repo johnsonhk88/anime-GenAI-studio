@@ -1,6 +1,17 @@
 from __future__ import annotations
 
-from app.db.models import Project
+from app.db.models import Job, Project
+
+
+def job_payload(job: Job) -> dict:
+    return {
+        "id": job.id,
+        "type": job.type,
+        "status": job.status,
+        "error": job.error,
+        "result": job.result,
+        "target_id": job.target_id,
+    }
 
 
 def _row(model, extra: dict | None = None) -> dict:
@@ -85,13 +96,7 @@ def project_payload(project: Project) -> dict:
             for c in project.music_cues
         ],
         "jobs": [
-            {
-                "id": j.id,
-                "type": j.type,
-                "status": j.status,
-                "error": j.error,
-                "result": j.result,
-            }
+            job_payload(j)
             for j in sorted(project.jobs, key=lambda x: (str(x.created_at or ""), x.id))
         ],
         "messages": messages,

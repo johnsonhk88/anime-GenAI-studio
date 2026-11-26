@@ -21,6 +21,19 @@ The API **still starts** if the Deep Agents coordinator fails; `/generate` then 
 
 First message only bootstraps if the project has no characters/scenes/brief. Use **New project**, then one brief. Check `GET /api/projects/{id}`.
 
+## Jobs stuck `queued`
+
+Worker is not running, or Redis is down.
+
+```bash
+docker compose up -d redis
+redis-cli ping
+cd backend && source .venv/bin/activate && python -m app.worker
+curl -s http://localhost:8000/health | python3 -m json.tool
+```
+
+`queue.redis` must be `ok`. POST `/jobs` returning 503 means enqueue failed — start Redis and retry. Pytest uses `QUEUE_BACKEND=inline` and does not need Redis. Daily loop: [09-continuous-workflow.md](09-continuous-workflow.md).
+
 ## SQLite / Postgres
 
 Default file: `backend/data/workflow.db` (cwd must be `backend/`).  
@@ -48,6 +61,7 @@ curl -s http://127.0.0.1:8000/v1/models
 | 8188 | ComfyUI |
 | 5173 | Cutting Room UI |
 | 5432 | optional Postgres |
+| 6379 | Redis (BullMQ) |
 
 `IMAGE_PROVIDER=vllm_omni` needs `VLLM_OMNI_BASE_URL`, not `VLLM_BASE_URL`.
 
@@ -61,7 +75,7 @@ No workflow JSON is shipped. See [`backend/workflows/README.md`](../backend/work
 
 ## `/generate` hangs
 
-Synchronous coordinator. Use `max_iterations: 1` or skip it and stay on workflow chat. Queue is not wired yet.
+Synchronous coordinator. Use `max_iterations: 1` or skip it and stay on workflow chat. Workflow jobs use Redis/BullMQ when `QUEUE_BACKEND=bullmq`.
 
 ## Tests
 

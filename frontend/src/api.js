@@ -18,4 +18,9 @@ export const api = {
     req(`/api/projects/${id}/messages`, { method: "POST", body: JSON.stringify({ content }) }),
   job: (id, type) =>
     req(`/api/projects/${id}/jobs`, { method: "POST", body: JSON.stringify({ type }) }),
+  getJob: (projectId, jobId) => req(`/api/projects/${projectId}/jobs/${jobId}`),
 };
+
+export function jobsPending(project) {
+  return (project?.jobs || []).some((j) => j.status === "queued" || j.status === "running");
+}

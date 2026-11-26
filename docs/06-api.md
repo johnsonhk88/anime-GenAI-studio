@@ -38,7 +38,7 @@ Bible: `characters`, `scenes`, `objects`, `panels`, `vo_lines` (with `takes`), `
 { "content": "Dark-fantasy 30s short, scarred swordsman vs temple spirit." }
 ```
 
-Stores the user line, runs the director, applies actions, **runs jobs in-process**, returns `{ message, project }`.
+Stores the user line, runs the director, applies actions, then **runs or queues jobs** (`QUEUE_BACKEND=inline` vs `bullmq`). Returns `{ message, project }`.
 
 First message on an empty project bootstraps the bible and enqueues VO + BGM jobs.
 
@@ -49,6 +49,12 @@ First message on an empty project bootstraps the bible and enqueues VO + BGM job
 ```
 
 `type`: `regen_vo_audio` | `regen_bgm` | `regen_scene_still` | `regen_object_still` | `mix`
+
+Returns `{ job, project }`. Inline: `job.status` is `done`/`failed` on this response. BullMQ: `queued` (503 if Redis is down). Poll `GET /api/projects/{id}` or:
+
+### `GET /api/projects/{id}/jobs/{job_id}`
+
+`{ "job": { "id", "type", "status", "error", "result", "target_id" } }` — 404 if missing.
 
 ### `POST /api/projects/{id}/assets?kind=source_still`
 
@@ -61,10 +67,10 @@ Multipart file field `file`. `kind` examples: `source_still`, `source_video`. Sa
 ### `GET /health`
 
 ```json
-{ "status": "ok" }
+{ "status": "ok", "queue": { "backend": "inline" } }
 ```
 
-Does not probe engines.
+With `QUEUE_BACKEND=bullmq`, `queue` also has `redis` (`ok`/`down`) and job `counts`. Does not probe engines.
 
 ### `GET /health/slots`
 

@@ -4,13 +4,14 @@ from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.db.models import Asset, Conversation, Job, Message, Project
 from app.db.session import get_db
+from app.queue.dispatch import QueueUnavailable, dispatch_jobs
 from app.services.artifacts import output_path
 from app.workflow.actions import apply_actions
 from app.workflow.director import plan_actions
-from app.workflow.jobs import run_jobs
-from app.workflow.serialize import project_payload
+from app.workflow.serialize import job_payload, project_payload
 
 router = APIRouter(prefix="/api")
 
@@ -67,8 +68,15 @@ def get_project(project_id: str, db: Session = Depends(get_db)):
     return project_payload(_get_project(db, project_id))
 
 
+async def _dispatch(db: Session, jobs: list[Job]) -> None:
+    try:
+        await dispatch_jobs(db, jobs)
+    except QueueUnavailable as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
 @router.post("/projects/{project_id}/messages")
-def post_message(project_id: str, body: ChatIn, db: Session = Depends(get_db)):
+async def post_message(project_id: str, body: ChatIn, db: Session = Depends(get_db)):
     project = _get_project(db, project_id)
     conv = _conversation(db, project)
     user_msg = Message(conversation_id=conv.id, role="user", content=body.content)
@@ -77,9 +85,13 @@ def post_message(project_id: str, body: ChatIn, db: Session = Depends(get_db)):
     empty = not project.characters and not project.scenes and not project.brief
     actions = plan_actions(body.content, is_empty_project=empty)
     jobs = apply_actions(db, project, actions)
-    run_jobs(db, jobs)
     notes = [a.get("text") for a in actions if a.get("type") == "note" and a.get("text")]
-    summary = f"Applied {len(actions)} action(s), ran {len(jobs)} job(s)."
+    queued = get_settings().queue_backend == "bullmq" and jobs
+    summary = (
+        f"Applied {len(actions)} action(s), queued {len(jobs)} job(s)."
+        if queued
+        else f"Applied {len(actions)} action(s), ran {len(jobs)} job(s)."
+    )
     if notes:
         summary += " " + " ".join(notes)
     assistant = Message(
@@ -90,17 +102,27 @@ def post_message(project_id: str, body: ChatIn, db: Session = Depends(get_db)):
     )
     db.add(assistant)
     db.flush()
+    await _dispatch(db, jobs)
     return {"message": {"role": "assistant", "content": summary, "actions": actions}, "project": project_payload(project)}
 
 
 @router.post("/projects/{project_id}/jobs")
-def enqueue_job(project_id: str, body: JobIn, db: Session = Depends(get_db)):
+async def enqueue_job(project_id: str, body: JobIn, db: Session = Depends(get_db)):
     project = _get_project(db, project_id)
     job = Job(project_id=project.id, type=body.type, target_id=body.target_id, status="queued")
     db.add(job)
     db.flush()
-    run_jobs(db, [job])
-    return {"job": {"id": job.id, "type": job.type, "status": job.status, "error": job.error, "result": job.result}, "project": project_payload(project)}
+    await _dispatch(db, [job])
+    return {"job": job_payload(job), "project": project_payload(project)}
+
+
+@router.get("/projects/{project_id}/jobs/{job_id}")
+def get_job(project_id: str, job_id: str, db: Session = Depends(get_db)):
+    _get_project(db, project_id)
+    job = db.get(Job, job_id)
+    if job is None or job.project_id != project_id:
+        raise HTTPException(404, "job not found")
+    return {"job": job_payload(job)}
 
 
 @router.post("/projects/{project_id}/assets")

@@ -50,6 +50,16 @@ class TestWorkflowApi:
         assert mixed["job"]["status"] == "done"
         assert mixed["job"]["result"]["mix"]["duck_bgm_under_vo"] is True
 
+        fetched = test_client.get(
+            f"/api/projects/{project['id']}/jobs/{mixed['job']['id']}"
+        ).json()
+        assert fetched["job"]["status"] == "done"
+
+    def test_missing_job_404(self, test_client):
+        project = test_client.post("/api/projects", json={"title": "Jobs"}).json()
+        resp = test_client.get(f"/api/projects/{project['id']}/jobs/not-a-real-id")
+        assert resp.status_code == 404
+
     def test_missing_project_404(self, test_client):
         resp = test_client.get("/api/projects/not-a-real-id")
         assert resp.status_code == 404
