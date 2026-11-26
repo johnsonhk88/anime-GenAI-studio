@@ -1,74 +1,131 @@
 # anime-to-live-action-Short-generate-by-GenAI
 
-Brief a live-action short in **chat**, lock **characters / scenes / objects / VO / BGM**, then generate clips. You can also **upload** an anime clip or stills as reference.
+Brief a live-action short in **Director chat**, lock **characters / scenes / objects / VO / BGM**, generate **per-shot stills and clips**, then **mix**. Upload anime stills or clips as reference.
 
 > **Repo**: https://github.com/johnsonhk88/anime-to-live-action-Short-generate-by-GenAI
 
-**Status**: Workflow slice is usable with mocks (chat → bible → VO audio → BGM placeholder → mix plan). GPU/cloud engines are adapters behind that. `MOCK_PROVIDERS=true` until you wire keys.
+**Status**: Cutting Room studio is usable with mocks (brief → bible → stills/clips placeholders → VO WAV → BGM silence → mix plan). GPU/cloud engines are adapters. Keep `MOCK_PROVIDERS=true` until keys and local engines are wired.
 
 ---
 
-## Two layers
+## Architecture
 
 | Layer | What it is | Where |
 |-------|------------|--------|
-| **Workflow (the product)** | Projects, chat, storyboard, scenes, objects, VO text/audio, BGM, mix, UI | `frontend/` + `backend/app/api/` + `backend/app/workflow/` + SQLite/Postgres |
-| **Services (engines)** | OpenAI-compatible LLM, image, video, TTS, music stub | `backend/app/services/` + mode slots |
+| **Studio (product)** | Projects, director chat, storyboard filmstrip, preview, VO/BGM, mix | `frontend/` + `backend/app/api/` + `backend/app/workflow/` |
+| **Data** | Postgres (`DB_*`) + Alembic; object store local or S3/MinIO | `backend/app/db/` + `backend/app/services/storage/` |
+| **Queue** | Inline jobs, or Redis + BullMQ worker | `backend/app/queue/` |
+| **Engines** | OpenAI-compatible LLM, image, video, TTS, music stub | `backend/app/services/` + mode slots |
 
-Chat and upload both write the **same** project. Regen is per asset (“rewrite VO”, “new BGM”), not one giant `/generate`.
+Chat and uploads write the **same** project. Regen is per asset (one shot, one VO line, new BGM), not one giant `/generate`.
+
+```
+Chat brief  and/or  drop refs on the stage
+        ↓
+Storyboard panels (filmstrip)
+        ↓
+Characters · Scenes · Objects  (bible)
+        ↓
+Per-shot still → clip
+VO text → VO audio (TTS)
+BGM cue → score bed (silent WAV until a music model)
+        ↓
+Mix: picture + VO + ducked BGM
+```
 
 ---
 
-## 30-second start (Cutting Room)
+## Prerequisites
+
+- Python 3.12+, Node 20+, Docker (Postgres; Redis/MinIO optional)
+- Free **8000** (API) and **5173** (UI). Do not bind the API to port 800 (permission denied).
+
+---
+
+## Start
+
+From the **repo root**:
 
 ```bash
-# API
+docker compose up -d postgres
+```
+
+**Terminal 1 — API** (`backend/` so `.env` loads):
+
+```bash
 cd backend
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env          # set MOCK_PROVIDERS=true
+cp .env.example .env
+# MOCK_PROVIDERS=true
+# DB_* already match compose Postgres
+alembic upgrade head          # also runs on uvicorn boot
 uvicorn app.main:app --reload --port 8000
+```
 
-# UI (other terminal)
+http://localhost:8000/docs · http://localhost:8000/health
+
+**Terminal 2 — UI:**
+
+```bash
 cd frontend
 npm install && npm run dev
 ```
 
-Open **http://localhost:5173** → New project → send a brief  
-e.g. `Dark-fantasy 30s short: scarred swordsman vs temple spirit, rain, 16:9.`
+http://localhost:5173 — Vite proxies `/api` to `:8000`.
 
-Then: `VO text: …` · Regen VO audio · Regen BGM · Mix.
+### First short
 
-Jobs run in-process unless you set `QUEUE_BACKEND=bullmq` and start Redis + `python -m app.worker`. Day-to-day loop: [docs/09-continuous-workflow.md](docs/09-continuous-workflow.md).
+1. **New project**
+2. Send a brief in **Director**, e.g. `Dark-fantasy 30s short: scarred swordsman vs temple spirit, rain, 16:9.`
+3. Filmstrip fills. Pick a shot → **Generate still** / **Generate clip**
+4. Drop a reference still on the stage, or **Upload ref**
+5. **Regen VO** · **Regen BGM** · **Mix**
+6. Pipeline dots: brief → bible → still → clip → vo → bgm → mix
 
-Tests: `cd backend && pytest tests/ -v` (73+).
+Jobs run in-process (`QUEUE_BACKEND=inline`). Background jobs: [docs/09-continuous-workflow.md](docs/09-continuous-workflow.md) (Redis + worker).
 
----
-
-## How a film is built
-
-```
-Chat brief  and/or  upload clip / stills
-        ↓
-Storyboard panels
-        ↓
-Characters · Scenes · Objects
-        ↓
-VO text → VO audio (TTS)
-BGM cue → score bed (placeholder WAV for now)
-        ↓
-Panel stills / clips (service adapters)
-        ↓
-Mix: picture + VO + BGM (ducked under dialogue)
-```
+Tests: `cd backend && pytest tests/ -v`
 
 ---
 
-## Service modes (when mocks are off)
+## Config cheatsheet
+
+No `DATABASE_URL` or `REDIS_URL`. Copy [`backend/.env.example`](backend/.env.example).
+
+| Group | Vars |
+|-------|------|
+| Postgres | `DB_HOST` `DB_PORT` `DB_NAME` `DB_USER` `DB_PASSWORD` `DB_SCHEMA` |
+| Redis | `REDIS_HOST` `REDIS_PORT` `REDIS_DB` `REDIS_PASSWORD` `REDIS_CLUSTER_MODE` `REDIS_TLS_*` |
+| Storage | `STORAGE_BACKEND=local\|s3` · `S3_ENDPOINT_URL` `S3_BUCKET` `S3_ACCESS_KEY` `S3_SECRET_KEY` |
+| Product | `MOCK_PROVIDERS` `DEFAULT_MODE` `QUEUE_BACKEND` |
+
+Postgres versioning: [docs/10-database.md](docs/10-database.md).
+
+MinIO in compose is on **9100** (API) / **9101** (console) so it does not collide with another service on 9000. `STORAGE_BACKEND=local` does not need MinIO.
+
+---
+
+## Ports
+
+| Port | What |
+|------|------|
+| 5173 | Cutting Room UI |
+| 8000 | This API (`uvicorn`). Also default **text** vLLM — do not run both on 8000 |
+| 5432 | Postgres |
+| 6379 | Redis |
+| 9100 / 9101 | MinIO S3 + console |
+| 1234 | LM Studio |
+| 8091 | vLLM-Omni |
+| 8188 | ComfyUI |
+
+---
+
+## Service modes (mocks off)
 
 **Hybrid** = inexpensive online LLM + **local video** (Seedance/Veo stay on `cloud` because clip APIs dominate cost).
 
-Env `LLM_PROFILE` / `IMAGE_PROVIDER` / `VIDEO_PROVIDER` / `TTS_PROFILE` override any cell. [docs/02-modes-and-slots.md](docs/02-modes-and-slots.md)
+`LLM_PROFILE` / `IMAGE_PROVIDER` / `VIDEO_PROVIDER` / `TTS_PROFILE` override any cell. [docs/02-modes-and-slots.md](docs/02-modes-and-slots.md)
 
 | Mode | LLM | Image | Video | TTS |
 |------|-----|-------|-------|-----|
@@ -82,17 +139,18 @@ Env `LLM_PROFILE` / `IMAGE_PROVIDER` / `VIDEO_PROVIDER` / `TTS_PROFILE` override
 
 | Guide | Read when |
 |-------|-----------|
-| [Quickstart](docs/01-quickstart.md) | Install, UI, mocks, tests |
-| [Workflow](docs/08-workflow.md) | Chat, boards, jobs, SQLite/Postgres |
-| [Continuous workflow](docs/09-continuous-workflow.md) | Redis, BullMQ worker, daily loop |
-| [HTTP API](docs/06-api.md) | `/api/projects` and legacy `/generate` |
+| [Quickstart](docs/01-quickstart.md) | Install, studio, mocks, tests |
+| [Database](docs/10-database.md) | `DB_*`, Alembic, DBeaver |
+| [Workflow](docs/08-workflow.md) | Chat, boards, jobs, storage |
+| [Continuous workflow](docs/09-continuous-workflow.md) | Redis, BullMQ worker |
+| [HTTP API](docs/06-api.md) | `/api/projects`, `/api/media`, `/generate` |
 | [Modes and slots](docs/02-modes-and-slots.md) | Engine routing |
 | [Local engines](docs/03-local-engines.md) | LM Studio, vLLM, Omni, SGLang, Strata, Comfy |
 | [Cloud providers](docs/04-cloud-providers.md) | OpenRouter, Seedance, GPT Image 2 |
 | [MCP](docs/05-mcp.md) | OpenCode tools |
-| [Troubleshooting](docs/07-troubleshooting.md) | Keys, ports, DB, UI proxy |
+| [Troubleshooting](docs/07-troubleshooting.md) | Keys, ports, empty DB, MinIO 9000 clash |
 | [Env](backend/.env.example) | Every variable |
-| [Frontend](frontend/README.md) | Vite app |
+| [Frontend](frontend/README.md) | Vite + React + Tailwind + shadcn |
 
 Index: [docs/README.md](docs/README.md)
 
@@ -101,24 +159,26 @@ Index: [docs/README.md](docs/README.md)
 ## Layout
 
 ```
-frontend/                  Cutting Room UI (Vite + React)
-backend/app/api/          workflow REST
-backend/app/workflow/     chat director, jobs, mix stub
-backend/app/queue/        Redis/BullMQ enqueue + worker
-backend/app/db/            SQLAlchemy models (SQLite default)
-backend/app/services/     llm / image / video / tts / music
-backend/app/agents/       optional Deep Agents coordinator
+frontend/                     Cutting Room (Vite, React 19, Tailwind, shadcn)
+backend/app/api/             workflow REST + /api/media
+backend/app/workflow/        director, actions, jobs, mix
+backend/app/queue/           Redis/BullMQ enqueue + worker
+backend/app/db/               SQLAlchemy models
+backend/alembic/              schema versions
+backend/app/services/storage/ local + S3 object store
+backend/app/services/         llm / image / video / tts / music
+backend/app/agents/           optional Deep Agents coordinator
 docs/
-docker-compose.yml         optional Postgres + Redis (BullMQ broker)
+docker-compose.yml            Postgres + Redis + MinIO (9100/9101)
 ```
 
 ---
 
 ## Roadmap
 
-- **Now**: chat workflow + mock jobs; Redis/BullMQ queue; service adapters exist
-- **Next**: real BGM model, per-panel Seedance, lock/edit in UI
-- **Later**: richer uploads, checkpoints, Docker app stack
+- **Now**: studio UI; Postgres `DB_*` + Alembic; local/S3 storage; mock stills/VO/BGM; per-shot jobs
+- **Next**: real BGM model; live MiniMax/Seedance files in the preview; lock/edit in inspector
+- **Later**: auth, Docker app image, richer canvas
 
 ---
 

@@ -12,7 +12,7 @@ class QueueUnavailable(Exception):
 
 def _queue_opts() -> dict:
     settings = get_settings()
-    return {"connection": settings.redis_url}
+    return {"connection": settings.redis_connection_url()}
 
 
 async def enqueue_jobs(jobs: list[Job]) -> None:

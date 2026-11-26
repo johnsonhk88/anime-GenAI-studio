@@ -167,7 +167,8 @@ def _llm_actions(text: str) -> list[dict]:
     schema = (
         "Return JSON {\"actions\": [...]} only. Action types: set_brief, upsert_character, "
         "upsert_scene, upsert_object, upsert_panel, upsert_vo_line, upsert_music_cue, "
-        "enqueue_job (job_type: regen_vo_audio|regen_bgm|regen_scene_still|regen_object_still|mix), note."
+        "enqueue_job (job_type: regen_vo_audio|regen_bgm|regen_scene_still|regen_object_still|"
+        "regen_character_still|regen_panel_still|regen_panel_clip|mix), note."
     )
     try:
         raw = get_llm_client().chat(

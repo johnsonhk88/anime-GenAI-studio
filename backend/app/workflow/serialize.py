@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from app.db.models import Job, Project
+from app.services.storage.store import media_url
 
 
 def job_payload(job: Job) -> dict:
@@ -15,12 +16,14 @@ def job_payload(job: Job) -> dict:
 
 
 def _row(model, extra: dict | None = None) -> dict:
+    image_key = getattr(model, "image_path", None)
     data = {
         "id": model.id,
         "name": getattr(model, "name", None),
         "description": getattr(model, "description", None),
         "prompt": getattr(model, "prompt", None),
-        "image_path": getattr(model, "image_path", None),
+        "image_path": image_key,
+        "image_url": media_url(image_key) if image_key else None,
         "locked": getattr(model, "locked", None),
     }
     if extra:
@@ -44,7 +47,9 @@ def project_payload(project: Project) -> dict:
                 "characters": p.character_names or [],
                 "objects": p.object_names or [],
                 "still_path": p.still_path,
+                "still_url": media_url(p.still_path),
                 "clip_path": p.clip_path,
+                "clip_url": media_url(p.clip_path),
             }
             for p in sorted(board.panels, key=lambda x: x.order)
         ]
@@ -79,7 +84,13 @@ def project_payload(project: Project) -> dict:
                 "text": v.text,
                 "emotion": v.emotion,
                 "takes": [
-                    {"id": t.id, "audio_path": t.audio_path, "provider": t.provider, "voice": t.voice}
+                    {
+                        "id": t.id,
+                        "audio_path": t.audio_path,
+                        "audio_url": media_url(t.audio_path),
+                        "provider": t.provider,
+                        "voice": t.voice,
+                    }
                     for t in v.takes
                 ],
             }
@@ -92,6 +103,7 @@ def project_payload(project: Project) -> dict:
                 "mood_prompt": c.mood_prompt,
                 "duration": c.duration,
                 "audio_path": c.audio_path,
+                "audio_url": media_url(c.audio_path),
             }
             for c in project.music_cues
         ],
@@ -100,5 +112,17 @@ def project_payload(project: Project) -> dict:
             for j in sorted(project.jobs, key=lambda x: (str(x.created_at or ""), x.id))
         ],
         "messages": messages,
-        "assets": [{"id": a.id, "kind": a.kind, "path": a.path, "original_name": a.original_name} for a in project.assets],
+        "assets": [
+            {
+                "id": a.id,
+                "kind": a.kind,
+                "path": a.path,
+                "storage_key": a.storage_key or a.path,
+                "content_type": a.content_type,
+                "size_bytes": a.size_bytes,
+                "original_name": a.original_name,
+                "url": media_url(a.storage_key or a.path),
+            }
+            for a in project.assets
+        ],
     }

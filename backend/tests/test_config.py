@@ -20,6 +20,33 @@ class TestSettings:
         assert settings.langsmith_tracing is False
         assert settings.queue_backend == "inline"
         assert settings.queue_name == "workflow"
+        assert settings.db_schema == "public"
+        assert settings.redis_host == "127.0.0.1"
+        assert settings.storage_backend == "local"
+
+    def test_sqlalchemy_url_from_parts(self, monkeypatch):
+        monkeypatch.delenv("DB_ENGINE", raising=False)
+        settings = Settings(
+            _env_file=None,
+            db_engine="postgresql",
+            db_host="db.internal",
+            db_port=5433,
+            db_name="films",
+            db_user="cutter",
+            db_password="p@ss/word",
+        )
+        assert settings.sqlalchemy_url() == "postgresql+psycopg2://cutter:p%40ss%2Fword@db.internal:5433/films"
+
+    def test_redis_connection_url_tls_and_auth(self, monkeypatch):
+        settings = Settings(
+            _env_file=None,
+            redis_host="redis.internal",
+            redis_port=6380,
+            redis_db=2,
+            redis_password="s3cret",
+            redis_tls_enable=True,
+        )
+        assert settings.redis_connection_url() == "rediss://:s3cret@redis.internal:6380/2"
 
     def test_env_override(self, monkeypatch):
         monkeypatch.setenv("DEFAULT_MODE", "local")
@@ -97,6 +124,16 @@ class TestGetSettings:
         reset_settings()
         settings = get_settings()
         assert settings.mock_providers is True
+
+    def test_rejects_redis_cluster_with_bullmq(self, monkeypatch):
+        monkeypatch.chdir("/tmp")
+        monkeypatch.setenv("MOCK_PROVIDERS", "true")
+        monkeypatch.setenv("QUEUE_BACKEND", "bullmq")
+        monkeypatch.setenv("REDIS_CLUSTER_MODE", "true")
+        reset_settings()
+        with pytest.raises(ConfigurationError) as exc_info:
+            get_settings()
+        assert "REDIS_CLUSTER_MODE" in str(exc_info.value)
 
     def test_rejects_unknown_queue_backend(self, monkeypatch):
         monkeypatch.chdir("/tmp")

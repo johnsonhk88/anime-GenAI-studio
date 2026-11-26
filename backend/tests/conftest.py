@@ -22,7 +22,10 @@ def isolate_settings(monkeypatch, tmp_path):
     monkeypatch.setenv("DEFAULT_MODE", "hybrid")
     monkeypatch.setenv("SEEDANCE_BACKEND", "openrouter")
     monkeypatch.setenv("QUEUE_BACKEND", "inline")
-    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path}/workflow.db")
+    monkeypatch.setenv("DB_ENGINE", "sqlite")
+    monkeypatch.setenv("DB_NAME", str(tmp_path / "workflow.db"))
+    monkeypatch.setenv("STORAGE_BACKEND", "local")
+    monkeypatch.setenv("OUTPUT_DIR", str(tmp_path / "outputs"))
     for key in (
         "LLM_PROFILE",
         "LLM_MODEL",

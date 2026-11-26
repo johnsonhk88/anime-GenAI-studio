@@ -1,22 +1,33 @@
 from app.services.mode_factory import get_image_gen_provider, is_mock
 
 
-def generate_reference_image(prompt: str, mode: str = "hybrid") -> dict:
+def generate_reference_image(prompt: str, mode: str = "hybrid", project_id: str = "shared") -> dict:
     """Generate a reference image using the configured image generation provider.
 
     Args:
         prompt: Text prompt for image generation.
         mode: Execution mode (local / cloud / hybrid).
+        project_id: Project used to namespace stored artifacts.
 
     Returns:
         Dict with the generated image path and metadata.
     """
     provider = get_image_gen_provider(mode)
     if is_mock():
-        safe_name = prompt[:40].replace(" ", "_").lower()
+        from app.services.artifacts import put_bytes, safe_name
+        from app.services.storage.placeholders import tiny_png
+
+        stored = put_bytes(
+            tiny_png(),
+            project_id=project_id,
+            kind="still",
+            filename=f"{safe_name(prompt)}.png",
+            content_type="image/png",
+        )
         return {
             "prompt": prompt,
-            "image_path": f"/references/{safe_name}_{hash(prompt) % 10000:04d}.png",
+            "image_path": stored.key,
+            "image_url": stored.url,
             "resolution": "1024x1024",
             "provider": provider,
             "seed": hash(prompt) % (2**31),
@@ -25,15 +36,25 @@ def generate_reference_image(prompt: str, mode: str = "hybrid") -> dict:
     from app.services.image.client import generate_image
 
     try:
-        return generate_image(prompt, mode=mode).to_dict()
-    except Exception as exc:
-        safe_name = prompt[:40].replace(" ", "_").lower()
+        return generate_image(prompt, mode=mode, project_id=project_id).to_dict()
+    except Exception as extra:
+        from app.services.artifacts import put_bytes, safe_name
+        from app.services.storage.placeholders import tiny_png
+
+        stored = put_bytes(
+            tiny_png(),
+            project_id=project_id,
+            kind="still",
+            filename=f"{safe_name(prompt)}.png",
+            content_type="image/png",
+        )
         return {
             "prompt": prompt,
-            "image_path": f"/references/{safe_name}_{hash(prompt) % 10000:04d}.png",
+            "image_path": stored.key,
+            "image_url": stored.url,
             "resolution": "1024x1024",
             "provider": provider,
-            "error": str(exc),
+            "error": str(extra),
             "fallback": "mock",
         }
 

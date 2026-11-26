@@ -29,3 +29,19 @@ def write_bytes(path: Path, data: bytes) -> str:
 
 def write_b64(path: Path, b64_data: str) -> str:
     return write_bytes(path, base64.b64decode(b64_data))
+
+
+def put_bytes(
+    data: bytes,
+    *,
+    project_id: str,
+    kind: str,
+    filename: str,
+    content_type: str = "",
+):
+    from app.services.storage.keys import artifact_key, guess_content_type
+    from app.services.storage.store import get_store
+
+    key = artifact_key(project_id, kind, filename)
+    ctype = content_type or guess_content_type(filename)
+    return get_store().put(key, data, ctype)

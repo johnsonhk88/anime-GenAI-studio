@@ -6,6 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 from app.agents.graph import create_pipeline_agent
+from app.api.media import router as media_router
 from app.api.projects import router as projects_router
 
 
@@ -43,6 +44,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 app.include_router(projects_router)
+app.include_router(media_router)
 
 
 @app.get("/health")

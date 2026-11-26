@@ -1,10 +1,10 @@
 from __future__ import annotations
 
-import wave
 from dataclasses import dataclass
 
-from app.services.artifacts import output_path, safe_name
+from app.services.artifacts import put_bytes, safe_name
 from app.services.mode_factory import is_mock
+from app.services.storage.placeholders import silent_wav
 
 
 @dataclass
@@ -23,18 +23,14 @@ class MusicResult:
         }
 
 
-def _write_silence(path, seconds: float, rate: int = 22050) -> None:
-    frames = int(max(seconds, 0.5) * rate)
-    with wave.open(str(path), "w") as wav:
-        wav.setnchannels(1)
-        wav.setsampwidth(2)
-        wav.setframerate(rate)
-        wav.writeframes(b"\x00\x00" * frames)
-
-
-def generate_bgm(prompt: str, duration: float = 30.0) -> MusicResult:
+def generate_bgm(prompt: str, duration: float = 30.0, project_id: str = "shared") -> MusicResult:
     """Generate a score bed. First slice: silent WAV placeholder (mock or no music engine)."""
-    dest = output_path("music", f"{safe_name(prompt or 'score')}.wav")
-    _write_silence(dest, duration)
+    stored = put_bytes(
+        silent_wav(min(duration, 30.0)),
+        project_id=project_id,
+        kind="bgm",
+        filename=f"{safe_name(prompt or 'score')}.wav",
+        content_type="audio/wav",
+    )
     provider = "mock_silence" if is_mock() else "placeholder_silence"
-    return MusicResult(str(dest), provider, prompt, duration)
+    return MusicResult(stored.key, provider, prompt, duration)

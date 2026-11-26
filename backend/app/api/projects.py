@@ -8,10 +8,14 @@ from app.core.config import get_settings
 from app.db.models import Asset, Conversation, Job, Message, Project
 from app.db.session import get_db
 from app.queue.dispatch import QueueUnavailable, dispatch_jobs
-from app.services.artifacts import output_path
+from app.services.artifacts import put_bytes
+from app.services.storage.keys import guess_content_type
+from app.services.storage.store import media_url
 from app.workflow.actions import apply_actions
 from app.workflow.director import plan_actions
 from app.workflow.serialize import job_payload, project_payload
+
+MAX_UPLOAD_BYTES = 100 * 1024 * 1024
 
 router = APIRouter(prefix="/api")
 
@@ -133,15 +137,41 @@ async def upload_asset(
     db: Session = Depends(get_db),
 ):
     project = _get_project(db, project_id)
-    suffix = (file.filename or "upload").split(".")[-1]
-    dest = output_path("uploads", project.id, f"{kind}.{suffix}")
-    dest.write_bytes(await file.read())
+    data = await file.read()
+    if len(data) > MAX_UPLOAD_BYTES:
+        raise HTTPException(413, "file too large (max 100MB)")
+    if not data:
+        raise HTTPException(400, "empty file")
+    filename = file.filename or f"{kind}.bin"
+    content_type = file.content_type or guess_content_type(filename)
+    stored = put_bytes(
+        data,
+        project_id=project.id,
+        kind=kind,
+        filename=filename,
+        content_type=content_type,
+    )
     asset = Asset(
         project_id=project.id,
         kind=kind,
-        path=str(dest),
-        original_name=file.filename or "",
+        path=stored.key,
+        storage_key=stored.key,
+        content_type=stored.content_type,
+        size_bytes=stored.size,
+        original_name=filename,
     )
     db.add(asset)
     db.flush()
-    return {"asset": {"id": asset.id, "kind": asset.kind, "path": asset.path}, "project": project_payload(project)}
+    return {
+        "asset": {
+            "id": asset.id,
+            "kind": asset.kind,
+            "path": asset.path,
+            "storage_key": asset.storage_key,
+            "content_type": asset.content_type,
+            "size_bytes": asset.size_bytes,
+            "original_name": asset.original_name,
+            "url": media_url(asset.storage_key),
+        },
+        "project": project_payload(project),
+    }

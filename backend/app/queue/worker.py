@@ -77,7 +77,7 @@ async def run_worker() -> None:
         settings.queue_name,
         process,
         {
-            "connection": settings.redis_url,
+            "connection": settings.redis_connection_url(),
             "concurrency": settings.queue_concurrency,
             "lockDuration": 600000,
         },

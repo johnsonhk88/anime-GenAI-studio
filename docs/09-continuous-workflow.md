@@ -2,7 +2,7 @@
 
 Keep the Cutting Room running day to day: Redis + BullMQ worker, API, UI. Jobs (VO, BGM, stills, mix) run in the background so chat does not block.
 
-Always run backend commands from `backend/` so `.env` and `app` resolve.
+Always run backend commands from `backend/` so `.env`, `app`, and Alembic resolve. Postgres schema: [10-database.md](10-database.md).
 
 ## One-time setup
 
@@ -21,9 +21,16 @@ In `.env`:
 ```env
 DEFAULT_MODE=hybrid
 MOCK_PROVIDERS=true
-DATABASE_URL=sqlite:///./data/workflow.db
+DB_HOST=localhost
+DB_PORT=5432
+DB_NAME=anime_workflow
+DB_USER=anime
+DB_PASSWORD=anime
+DB_SCHEMA=public
 QUEUE_BACKEND=bullmq
-REDIS_URL=redis://127.0.0.1:6379/0
+REDIS_HOST=127.0.0.1
+REDIS_PORT=6379
+REDIS_DB=0
 QUEUE_NAME=workflow
 QUEUE_CONCURRENCY=1
 QUEUE_ATTEMPTS=3
@@ -41,14 +48,20 @@ docker compose ps
 redis-cli ping    # PONG
 ```
 
-Optional Postgres (instead of SQLite):
+Postgres (required for this loop; see [10-database.md](10-database.md)):
 
 ```bash
 docker compose up -d postgres
+cd backend && alembic upgrade head
 ```
 
 ```env
-DATABASE_URL=postgresql+psycopg2://anime:anime@localhost:5432/anime_workflow
+DB_HOST=localhost
+DB_PORT=5432
+DB_NAME=anime_workflow
+DB_USER=anime
+DB_PASSWORD=anime
+DB_SCHEMA=public
 ```
 
 ### 3. Frontend
@@ -152,7 +165,7 @@ SQLite/Postgres is the source of truth. Redis is only the broker.
 | Jobs stay `queued` | Worker not running | Terminal 3: `python -m app.worker` |
 | `/health` `queue.redis` is `down` | Redis not up | `docker compose up -d redis` |
 | POST jobs → 503 `queue unavailable` | Redis down at enqueue | Start Redis, click Regen again |
-| Worker crashes on start | `QUEUE_BACKEND` / `REDIS_URL` | Match `.env` to Compose Redis |
+| Worker crashes on start | `QUEUE_BACKEND` / `REDIS_HOST` | Match `.env` to Compose Redis |
 | Boards empty after chat | First brief only bootstraps an empty project | **New project**, then one brief |
 | Pytest wants Redis | Tests force `QUEUE_BACKEND=inline` | `cd backend && pytest tests/ -v` |
 

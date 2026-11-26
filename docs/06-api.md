@@ -30,6 +30,8 @@ Returns the full project payload (empty boards).
 
 Bible: `characters`, `scenes`, `objects`, `panels`, `vo_lines` (with `takes`), `music_cues`, `jobs`, `messages`, `assets`.
 
+Media fields include both storage keys (`image_path`, `clip_path`, `audio_path`) and browser URLs (`image_url`, `clip_url`, `audio_url`, `assets[].url`) served by `/api/media/...`.
+
 404 if missing.
 
 ### `POST /api/projects/{id}/messages`
@@ -48,7 +50,9 @@ First message on an empty project bootstraps the bible and enqueues VO + BGM job
 { "type": "regen_vo_audio", "target_id": "" }
 ```
 
-`type`: `regen_vo_audio` | `regen_bgm` | `regen_scene_still` | `regen_object_still` | `mix`
+`type`: `regen_vo_audio` | `regen_bgm` | `regen_scene_still` | `regen_object_still` | `regen_character_still` | `regen_panel_still` | `regen_panel_clip` | `mix`
+
+`target_id` selects one character / scene / object / panel when the job supports it.
 
 Returns `{ job, project }`. Inline: `job.status` is `done`/`failed` on this response. BullMQ: `queued` (503 if Redis is down). Poll `GET /api/projects/{id}` or:
 
@@ -58,7 +62,11 @@ Returns `{ job, project }`. Inline: `job.status` is `done`/`failed` on this resp
 
 ### `POST /api/projects/{id}/assets?kind=source_still`
 
-Multipart file field `file`. `kind` examples: `source_still`, `source_video`. Saved under `data/outputs/uploads/`.
+Multipart file field `file`. `kind` examples: `source_still`, `source_video`. Stored via `STORAGE_BACKEND` (`local` or `s3`). Max 100MB. Returns `url` (`/api/media/...`).
+
+### `GET /api/media/{key}`
+
+Streams a stored object (Range supported). Keys look like `projects/{id}/{kind}/{file}`.
 
 ---
 

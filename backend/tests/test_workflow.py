@@ -29,7 +29,12 @@ class TestWorkflowApi:
         assert vo_jobs and vo_jobs[0]["status"] == "done"
         assert bgm_jobs and bgm_jobs[0]["status"] == "done"
         assert data["music_cues"][0]["audio_path"]
+        assert data["music_cues"][0]["audio_url"].startswith("/api/media/")
         assert data["vo_lines"][0]["takes"]
+        audio = data["vo_lines"][0]["takes"][0]["audio_url"]
+        media = test_client.get(audio)
+        assert media.status_code == 200
+        assert media.content[:4] == b"RIFF"
 
     def test_followup_vo_text_and_mix(self, test_client):
         project = test_client.post("/api/projects", json={"title": "VO"}).json()
@@ -54,6 +59,48 @@ class TestWorkflowApi:
             f"/api/projects/{project['id']}/jobs/{mixed['job']['id']}"
         ).json()
         assert fetched["job"]["status"] == "done"
+
+    def test_upload_and_media(self, test_client):
+        project = test_client.post("/api/projects", json={"title": "Upload"}).json()
+        resp = test_client.post(
+            f"/api/projects/{project['id']}/assets?kind=source_still",
+            files={"file": ("hero.png", b"\x89PNG\r\n\x1a\n" + b"x" * 16, "image/png")},
+        )
+        assert resp.status_code == 200
+        asset = resp.json()["asset"]
+        assert asset["kind"] == "source_still"
+        assert asset["url"].startswith("/api/media/")
+        fetched = test_client.get(asset["url"])
+        assert fetched.status_code == 200
+        assert fetched.content.startswith(b"\x89PNG")
+
+    def test_panel_still_and_clip_jobs(self, test_client):
+        project = test_client.post("/api/projects", json={"title": "Shots"}).json()
+        test_client.post(
+            f"/api/projects/{project['id']}/messages",
+            json={"content": "A hero enters a ruined temple."},
+        )
+        loaded = test_client.get(f"/api/projects/{project['id']}").json()
+        panel_id = loaded["panels"][0]["id"]
+        still = test_client.post(
+            f"/api/projects/{project['id']}/jobs",
+            json={"type": "regen_panel_still", "target_id": panel_id},
+        ).json()
+        assert still["job"]["status"] == "done"
+        clip = test_client.post(
+            f"/api/projects/{project['id']}/jobs",
+            json={"type": "regen_panel_clip", "target_id": panel_id},
+        ).json()
+        assert clip["job"]["status"] == "done"
+        board = test_client.get(f"/api/projects/{project['id']}").json()
+        panel = next(p for p in board["panels"] if p["id"] == panel_id)
+        assert panel["still_url"].startswith("/api/media/")
+        assert panel["clip_url"].startswith("/api/media/")
+        assert test_client.get(panel["still_url"]).status_code == 200
+
+    def test_media_rejects_traversal(self, test_client):
+        resp = test_client.get("/api/media/../etc/passwd")
+        assert resp.status_code in (400, 404)
 
     def test_missing_job_404(self, test_client):
         project = test_client.post("/api/projects", json={"title": "Jobs"}).json()

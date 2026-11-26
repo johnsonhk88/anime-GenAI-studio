@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import os
+import re
 from typing import Optional
+from urllib.parse import quote_plus
 
 from pydantic_settings import BaseSettings
 
@@ -72,15 +74,42 @@ class Settings(BaseSettings):
     strata_api_key: Optional[str] = None
     api_key: Optional[str] = None  # generic / Strata fallback
 
-    database_url: str = "sqlite:///./data/workflow.db"
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
+
+    # Postgres (sqlalchemy URL is built internally — not an env var)
+    # db_engine=sqlite is test-only; do not set it in .env
+    db_engine: str = "postgresql"
+    db_host: str = "localhost"
+    db_port: int = 5432
+    db_name: str = "anime_workflow"
+    db_user: str = "anime"
+    db_password: str = "anime"
+    db_schema: str = "public"
 
     # Job queue: inline (in-process) | bullmq (Redis worker)
     queue_backend: str = "inline"
-    redis_url: str = "redis://127.0.0.1:6379/0"
+    redis_host: str = "127.0.0.1"
+    redis_port: int = 6379
+    redis_db: int = 0
+    redis_username: str = ""
+    redis_password: str = ""
+    redis_cluster_mode: bool = False
+    redis_tls_enable: bool = False
+    redis_tls_ca_file: Optional[str] = None
+    redis_tls_cert_file: Optional[str] = None
+    redis_tls_key_file: Optional[str] = None
+    redis_tls_skip_verify: bool = False
     queue_name: str = "workflow"
     queue_concurrency: int = 1
     queue_attempts: int = 3
+
+    storage_backend: str = "local"
+    s3_endpoint_url: Optional[str] = None
+    s3_bucket: str = "anime-workflow"
+    s3_access_key: Optional[str] = None
+    s3_secret_key: Optional[str] = None
+    s3_region: str = "us-east-1"
+    s3_public_base_url: Optional[str] = None
 
     langsmith_tracing: bool = False
     langsmith_api_key: Optional[str] = None
@@ -93,10 +122,63 @@ class Settings(BaseSettings):
     def lmstudio_url(self) -> str:
         return self.lm_studio_base_url or self.lmstudio_base_url
 
+    def sqlalchemy_url(self) -> str:
+        engine = (self.db_engine or "postgresql").lower()
+        if engine == "sqlite":
+            name = self.db_name or "./data/workflow.db"
+            if name == ":memory:":
+                return "sqlite:///:memory:"
+            return f"sqlite:///{name}"
+        user = quote_plus(self.db_user)
+        password = quote_plus(self.db_password or "")
+        return (
+            f"postgresql+psycopg2://{user}:{password}"
+            f"@{self.db_host}:{self.db_port}/{self.db_name}"
+        )
+
+    def redis_connection_url(self) -> str:
+        scheme = "rediss" if self.redis_tls_enable else "redis"
+        auth = ""
+        if self.redis_username and self.redis_password:
+            auth = f"{quote_plus(self.redis_username)}:{quote_plus(self.redis_password)}@"
+        elif self.redis_password:
+            auth = f":{quote_plus(self.redis_password)}@"
+        return f"{scheme}://{auth}{self.redis_host}:{self.redis_port}/{self.redis_db}"
+
+    def redis_kwargs(self) -> dict:
+        kwargs: dict = {
+            "host": self.redis_host,
+            "port": self.redis_port,
+            "db": self.redis_db,
+            "socket_connect_timeout": 1,
+        }
+        if self.redis_username:
+            kwargs["username"] = self.redis_username
+        if self.redis_password:
+            kwargs["password"] = self.redis_password
+        if self.redis_tls_enable:
+            import ssl
+
+            kwargs["ssl"] = True
+            kwargs["ssl_cert_reqs"] = ssl.CERT_NONE if self.redis_tls_skip_verify else ssl.CERT_REQUIRED
+            if self.redis_tls_ca_file:
+                kwargs["ssl_ca_certs"] = self.redis_tls_ca_file
+            if self.redis_tls_cert_file:
+                kwargs["ssl_certfile"] = self.redis_tls_cert_file
+            if self.redis_tls_key_file:
+                kwargs["ssl_keyfile"] = self.redis_tls_key_file
+        return kwargs
+
 
 def reset_settings() -> None:
     global _settings_instance
     _settings_instance = None
+    try:
+        from app.services.storage.store import reset_store
+
+        reset_store()
+    except Exception:
+        pass
 
 
 def _env_or_attr(settings: Settings, env_var: str) -> Optional[str]:
@@ -172,6 +254,10 @@ def _validate_settings(settings: Settings) -> None:
     if settings.queue_attempts < 1:
         raise ConfigurationError("QUEUE_ATTEMPTS must be >= 1")
 
+    _validate_database(settings)
+    _validate_redis(settings)
+    _validate_storage(settings)
+
     if settings.mock_providers:
         return
 
@@ -206,6 +292,60 @@ def _validate_settings(settings: Settings) -> None:
                     )
                 continue
             raise _missing_key_error(profile.id, profile.api_key_env)
+
+
+_SCHEMA_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+
+
+def _validate_database(settings: Settings) -> None:
+    engine = (settings.db_engine or "postgresql").lower()
+    if engine not in {"postgresql", "sqlite"}:
+        raise ConfigurationError("DB_ENGINE must be 'postgresql' or 'sqlite'")
+    settings.db_engine = engine
+    schema = (settings.db_schema or "public").strip()
+    if not _SCHEMA_NAME.match(schema):
+        raise ConfigurationError("DB_SCHEMA must be a simple identifier (letters, digits, underscore)")
+    settings.db_schema = schema
+    if engine == "sqlite":
+        if not (settings.db_name or "").strip():
+            raise ConfigurationError("DB_NAME is required when DB_ENGINE=sqlite (file path)")
+        return
+    if not (settings.db_host or "").strip():
+        raise ConfigurationError("DB_HOST is required")
+    if not (settings.db_name or "").strip():
+        raise ConfigurationError("DB_NAME is required")
+    if not (settings.db_user or "").strip():
+        raise ConfigurationError("DB_USER is required")
+    if settings.db_port < 1 or settings.db_port > 65535:
+        raise ConfigurationError("DB_PORT must be 1-65535")
+
+
+def _validate_redis(settings: Settings) -> None:
+    if settings.redis_port < 1 or settings.redis_port > 65535:
+        raise ConfigurationError("REDIS_PORT must be 1-65535")
+    if settings.redis_db < 0:
+        raise ConfigurationError("REDIS_DB must be >= 0")
+    if settings.queue_backend != "bullmq":
+        return
+    if not (settings.redis_host or "").strip():
+        raise ConfigurationError("REDIS_HOST is required when QUEUE_BACKEND=bullmq")
+    if settings.redis_cluster_mode:
+        raise ConfigurationError(
+            "REDIS_CLUSTER_MODE is not supported with BullMQ in this app. Use a standalone Redis."
+        )
+
+
+def _validate_storage(settings: Settings) -> None:
+    backend = (settings.storage_backend or "local").lower()
+    if backend not in {"local", "s3"}:
+        raise ConfigurationError("STORAGE_BACKEND must be 'local' or 's3'")
+    settings.storage_backend = backend
+    if backend != "s3":
+        return
+    if not (settings.s3_bucket or "").strip():
+        raise ConfigurationError("S3_BUCKET is required when STORAGE_BACKEND=s3")
+    if not (settings.s3_access_key or "").strip() or not (settings.s3_secret_key or "").strip():
+        raise ConfigurationError("S3_ACCESS_KEY and S3_SECRET_KEY are required when STORAGE_BACKEND=s3")
 
 
 def get_settings() -> Settings:

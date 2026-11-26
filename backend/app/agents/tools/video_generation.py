@@ -6,6 +6,7 @@ def generate_video_clip(
     reference_images: list[str],
     character_designs: list[dict],
     mode: str = "hybrid",
+    project_id: str = "shared",
 ) -> dict:
     """Generate a video clip following the shot plan with consistent characters.
 
@@ -22,12 +23,19 @@ def generate_video_clip(
     duration = shot_plan.get("duration_seconds", 4.5)
     description = shot_plan.get("description", "")
     if is_mock():
-        import hashlib
-        import time
+        from app.services.artifacts import put_bytes
+        from app.services.storage.placeholders import tiny_png
 
-        clip_id = hashlib.md5(str(time.time()).encode()).hexdigest()[:8]
+        stored = put_bytes(
+            tiny_png((192, 108)),
+            project_id=project_id,
+            kind="panel_clip",
+            filename="shot.png",
+            content_type="image/png",
+        )
         return {
-            "clip_path": f"/clips/shot_{clip_id}.mp4",
+            "clip_path": stored.key,
+            "clip_url": stored.url,
             "duration": duration,
             "resolution": "1920x1080",
             "fps": 24,

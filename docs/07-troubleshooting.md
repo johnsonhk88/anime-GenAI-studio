@@ -34,10 +34,20 @@ curl -s http://localhost:8000/health | python3 -m json.tool
 
 `queue.redis` must be `ok`. POST `/jobs` returning 503 means enqueue failed — start Redis and retry. Pytest uses `QUEUE_BACKEND=inline` and does not need Redis. Daily loop: [09-continuous-workflow.md](09-continuous-workflow.md).
 
-## SQLite / Postgres
+## Postgres empty in DBeaver
 
-Default file: `backend/data/workflow.db` (cwd must be `backend/`).  
-Postgres: `docker compose up -d postgres` and `DATABASE_URL=postgresql+psycopg2://anime:anime@localhost:5432/anime_workflow`. Restart uvicorn after changing the URL (tables `create_all` on boot; no Alembic yet).
+The API does **not** use `DATABASE_URL`. Set discrete vars and restart uvicorn:
+
+```env
+DB_HOST=localhost
+DB_PORT=5432
+DB_NAME=anime_workflow
+DB_USER=anime
+DB_PASSWORD=anime
+DB_SCHEMA=public
+```
+
+`docker compose up -d postgres`, then open schema `DB_SCHEMA` (default `public`). Uvicorn runs **Alembic** `upgrade head` on Postgres boot. Step-by-step: [10-database.md](10-database.md). Pytest uses a temp SQLite file via `DB_ENGINE=sqlite` (not for `.env`).
 
 ## `/health` ok but `/generate` fails
 
@@ -60,8 +70,17 @@ curl -s http://127.0.0.1:8000/v1/models
 | 8080 | Strata |
 | 8188 | ComfyUI |
 | 5173 | Cutting Room UI |
-| 5432 | optional Postgres |
+| 5432 | Postgres |
 | 6379 | Redis (BullMQ) |
+| 9100 | MinIO S3 API (host; container 9000) |
+| 9101 | MinIO console |
+
+Host **9000/9001** are often taken by another MinIO (`storage`). This compose maps MinIO to **9100/9101**. `STORAGE_BACKEND=local` does not need MinIO.
+
+```bash
+docker compose up -d postgres redis          # enough for API + BullMQ
+docker compose up -d minio                   # only for STORAGE_BACKEND=s3
+```
 
 `IMAGE_PROVIDER=vllm_omni` needs `VLLM_OMNI_BASE_URL`, not `VLLM_BASE_URL`.
 

@@ -5,7 +5,7 @@ from typing import Optional
 
 from app.core.config import get_settings, profile_api_key, profile_base_url, profile_model
 from app.core.profiles import TTS_PROFILES, require_profile
-from app.services.artifacts import output_path, safe_name, write_bytes
+from app.services.artifacts import put_bytes, safe_name
 from app.services.http import join_url, request
 from app.services.mode_factory import resolve_slots
 
@@ -43,6 +43,7 @@ class TtsClient:
         ref_audio: Optional[str] = None,
         ref_text: Optional[str] = None,
         instructions: Optional[str] = None,
+        project_id: str = "shared",
     ) -> AudioResult:
         if self.provider in ("none", "", None):
             raise RuntimeError("TTS is disabled (tts profile 'none').")
@@ -73,9 +74,14 @@ class TtsClient:
             json=body,
             timeout=180.0,
         )
-        dest = output_path("audio", f"{safe_name(voice)}_{safe_name(text, 24)}.{response_format}")
-        write_bytes(dest, response.content)
-        return AudioResult(str(dest), self.provider, model, text, extra={"voice": voice})
+        stored = put_bytes(
+            response.content,
+            project_id=project_id,
+            kind="vo",
+            filename=f"{safe_name(voice)}_{safe_name(text, 24)}.{response_format}",
+            content_type="audio/wav" if response_format == "wav" else f"audio/{response_format}",
+        )
+        return AudioResult(stored.key, self.provider, model, text, extra={"voice": voice, "audio_url": stored.url})
 
 
 def get_tts_client(mode: str = "hybrid") -> TtsClient:

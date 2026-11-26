@@ -9,7 +9,7 @@ import httpx
 
 from app.core.config import get_settings, profile_api_key, profile_base_url, profile_model
 from app.core.profiles import IMAGE_PROFILES, require_profile
-from app.services.artifacts import output_path, safe_name, write_b64, write_bytes
+from app.services.artifacts import output_path, put_bytes, safe_name, write_b64, write_bytes
 from app.services.http import join_url, request
 from app.services.mode_factory import resolve_slots
 
@@ -34,26 +34,35 @@ class ImageResult:
         }
 
 
-def _save_from_response(provider: str, prompt: str, payload: dict) -> Path:
-    dest = output_path("references", f"{safe_name(prompt)}_{provider}.png")
+def _save_from_response(provider: str, prompt: str, payload: dict, project_id: str = "shared") -> str:
     data = payload.get("data") or []
     if not data:
         raise RuntimeError(f"{provider} image response missing data: {payload}")
     item = data[0]
+    raw = b""
     if item.get("b64_json"):
-        write_b64(dest, item["b64_json"])
-        return dest
-    url = item.get("url")
-    if url:
+        import base64
+
+        raw = base64.b64decode(item["b64_json"])
+    else:
+        url = item.get("url")
+        if not url:
+            raise RuntimeError(f"{provider} image response had no b64_json or url")
         parsed = urlparse(url)
         if parsed.scheme in ("http", "https"):
             response = httpx.get(url, timeout=60.0)
             response.raise_for_status()
-            write_bytes(dest, response.content)
-            return dest
-        write_bytes(dest, Path(url).read_bytes())
-        return dest
-    raise RuntimeError(f"{provider} image response had no b64_json or url")
+            raw = response.content
+        else:
+            raw = Path(url).read_bytes()
+    stored = put_bytes(
+        raw,
+        project_id=project_id,
+        kind="still",
+        filename=f"{safe_name(prompt)}_{provider}.png",
+        content_type="image/png",
+    )
+    return stored.key
 
 
 def _openai_images(
@@ -67,6 +76,7 @@ def _openai_images(
     extra_headers: Optional[dict] = None,
     timeout: float = 180.0,
     image_url: Optional[str] = None,
+    project_id: str = "shared",
 ) -> ImageResult:
     body: dict = {"model": model, "prompt": prompt, "n": 1, "size": size}
     path = "images/edits" if image_url else "images/generations"
@@ -80,9 +90,9 @@ def _openai_images(
         headers=extra_headers,
         timeout=timeout,
     )
-    dest = _save_from_response(provider, prompt, response.json())
+    dest = _save_from_response(provider, prompt, response.json(), project_id=project_id)
     return ImageResult(
-        image_path=str(dest),
+        image_path=dest,
         provider=provider,
         model=model,
         prompt=prompt,
@@ -90,7 +100,7 @@ def _openai_images(
     )
 
 
-def _nano_banana(prompt: str, model: str, api_key: Optional[str], size: str) -> ImageResult:
+def _nano_banana(prompt: str, model: str, api_key: Optional[str], size: str, project_id: str = "shared") -> ImageResult:
     if not api_key:
         raise RuntimeError("GOOGLE_API_KEY is required for nano_banana_2")
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
@@ -104,15 +114,22 @@ def _nano_banana(prompt: str, model: str, api_key: Optional[str], size: str) -> 
         headers={"x-goog-api-key": api_key, "Content-Type": "application/json"},
         timeout=180.0,
     )
-    dest = output_path("references", f"{safe_name(prompt)}_nano_banana.png")
     payload = response.json()
     for candidate in payload.get("candidates", []):
         for part in candidate.get("content", {}).get("parts", []):
             inline = part.get("inlineData") or part.get("inline_data") or {}
             data = inline.get("data")
             if data:
-                write_b64(dest, data)
-                return ImageResult(str(dest), "nano_banana_2", model, prompt, size)
+                import base64
+
+                stored = put_bytes(
+                    base64.b64decode(data),
+                    project_id=project_id,
+                    kind="still",
+                    filename=f"{safe_name(prompt)}_nano_banana.png",
+                    content_type="image/png",
+                )
+                return ImageResult(stored.key, "nano_banana_2", model, prompt, size)
     raise RuntimeError(f"nano_banana_2 returned no image: {payload}")
 
 
@@ -157,6 +174,7 @@ class ImageClient:
         *,
         size: str = "1024x1024",
         image_url: Optional[str] = None,
+        project_id: str = "shared",
     ) -> ImageResult:
         require_profile(IMAGE_PROFILES, self.provider, "image")
         model = profile_model("image", self.provider, self.settings)
@@ -171,6 +189,7 @@ class ImageClient:
                 prompt=prompt,
                 size=size,
                 provider=self.provider,
+                project_id=project_id,
             )
         if self.provider == "gpt_image_2":
             return _openai_images(
@@ -181,9 +200,10 @@ class ImageClient:
                 size=size,
                 provider=self.provider,
                 image_url=image_url,
+                project_id=project_id,
             )
         if self.provider == "nano_banana_2":
-            return _nano_banana(prompt, model, api_key, size)
+            return _nano_banana(prompt, model, api_key, size, project_id=project_id)
         if self.provider == "comfyui":
             return _comfy_image(base_url, prompt, size)
         raise RuntimeError(f"Unsupported image provider: {self.provider}")

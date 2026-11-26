@@ -15,7 +15,7 @@ Chat and uploads write the same records. Regenerating one VO line must not rebui
 
 Project `mode=hybrid` (default) = cheap OpenRouter LLM + **local** MiniMax H3 video. Seedance is `mode=cloud` (or override `VIDEO_PROVIDER`).
 
-SQLite default: `DATABASE_URL=sqlite:///./data/workflow.db`. Postgres: `docker compose up -d postgres`.
+Postgres via `DB_HOST` / `DB_NAME` / `DB_USER` / `DB_PASSWORD` / `DB_PORT` / `DB_SCHEMA`. `docker compose up -d postgres`. Migrations: [10-database.md](10-database.md).
 
 ## Run
 
@@ -41,12 +41,13 @@ With `QUEUE_BACKEND=bullmq`, also run `python -m app.worker` and Redis ([09](09-
 ## First-slice behavior
 
 1. New project  
-2. Chat a brief (no file required) → panels, characters, scenes, objects, VO lines, BGM cue  
-3. Jobs: VO audio (TTS tool / mock path) + BGM (silent WAV). With `QUEUE_BACKEND=inline` they finish on that request; with `bullmq` they go to Redis and `python -m app.worker`  
+2. Director brief (no file required) → panels, characters, scenes, objects, VO lines, BGM cue  
+3. Studio: filmstrip, preview, **Generate still/clip**, drop refs on the stage  
+4. Jobs: VO audio (real WAV, silent when mocked) + BGM (silent WAV). `QUEUE_BACKEND=inline` finishes on the request; `bullmq` needs Redis + `python -m app.worker`  
 4. Follow-ups (English keywords): `VO text: …`, `regen VO audio`, `BGM: taiko`, `scene`, `object` / `prop`, `mix`  
 5. Mix stub: `{ clips, vo, bgm, duck_bgm_under_vo }` — real mux when clip files exist  
 
-Upload: `POST /api/projects/{id}/assets?kind=source_still` (or `source_video`). Chat stays the director.
+Upload: UI drop zone / asset bin, or `POST /api/projects/{id}/assets?kind=source_still` (or `source_video`). Files live in local `OUTPUT_DIR` or S3 (`STORAGE_BACKEND`). Preview via `GET /api/media/{key}`. Chat stays the director.
 
 ## Chat without the UI
 
@@ -70,9 +71,12 @@ curl -s -X POST http://localhost:8000/api/projects/$ID/jobs \
 |--------|--------|
 | `regen_vo_audio` | TTS each VO line → `vo_takes` |
 | `regen_bgm` | Write score WAV (silence placeholder) |
-| `regen_scene_still` | Image adapter / mock path on each scene |
+| `regen_scene_still` | Image adapter / mock PNG on each scene |
 | `regen_object_still` | Same for props |
-| `mix` | Plan: clips + VO + ducked BGM |
+| `regen_character_still` | Same for characters |
+| `regen_panel_still` | Still for one panel (`target_id`) or all |
+| `regen_panel_clip` | Clip (mock uses the still until a video engine writes mp4) |
+| `mix` | Plan: clips + VO + ducked BGM; muxes when real `.mp4` clips exist |
 
 Prompt edits are stored on `prompt_versions` when upserts include a new prompt.
 
@@ -83,8 +87,15 @@ docker compose up -d postgres
 ```
 
 ```env
-DATABASE_URL=postgresql+psycopg2://anime:anime@localhost:5432/anime_workflow
+DB_HOST=localhost
+DB_PORT=5432
+DB_NAME=anime_workflow
+DB_USER=anime
+DB_PASSWORD=anime
+DB_SCHEMA=public
 ```
+
+Then `alembic upgrade head` from `backend/` (also on uvicorn boot). Full walkthrough: [10-database.md](10-database.md).
 
 ## Queue (Redis + BullMQ)
 
@@ -94,7 +105,11 @@ docker compose up -d redis
 
 ```env
 QUEUE_BACKEND=bullmq
-REDIS_URL=redis://127.0.0.1:6379/0
+REDIS_HOST=127.0.0.1
+REDIS_PORT=6379
+REDIS_DB=0
+REDIS_CLUSTER_MODE=false
+REDIS_TLS_ENABLE=false
 ```
 
 Third terminal: `python -m app.worker` from `backend/`. Full loop: [09-continuous-workflow.md](09-continuous-workflow.md).
@@ -104,5 +119,5 @@ Pytest keeps `QUEUE_BACKEND=inline` (no Redis).
 ## Not in this slice
 
 - Real BGM model  
-- Per-panel Seedance / H3 clips  
+- Real per-panel Seedance / H3 files (job + UI exist; engines still need to be up)  
 - Lock checkboxes and inline prompt editors (use chat + regen buttons)

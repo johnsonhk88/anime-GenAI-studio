@@ -77,6 +77,7 @@ def synthesize_voiceover(
     mode: str = "hybrid",
     ref_audio: str = "",
     ref_text: str = "",
+    project_id: str = "shared",
 ) -> dict:
     """Synthesize a voice-over track for narration or character dialogue.
 
@@ -86,6 +87,7 @@ def synthesize_voiceover(
         mode: Execution mode (local / cloud / hybrid).
         ref_audio: Optional clone reference audio path or URL.
         ref_text: Transcript of the reference audio (CosyVoice3 / Qwen3-TTS Base).
+        project_id: Project used to namespace stored artifacts.
 
     Returns:
         Dict with audio_path and TTS provider metadata.
@@ -94,8 +96,19 @@ def synthesize_voiceover(
     if provider == "none":
         return {"audio_path": "", "provider": "none", "text": text, "skipped": True}
     if is_mock():
+        from app.services.artifacts import put_bytes, safe_name
+        from app.services.storage.placeholders import silent_wav
+
+        stored = put_bytes(
+            silent_wav(0.5),
+            project_id=project_id,
+            kind="vo",
+            filename=f"{safe_name(voice)}.wav",
+            content_type="audio/wav",
+        )
         return {
-            "audio_path": f"/audio/{voice}_{hash(text) % 10000:04d}.wav",
+            "audio_path": stored.key,
+            "audio_url": stored.url,
             "provider": provider,
             "text": text,
             "voice": voice,
@@ -110,14 +123,26 @@ def synthesize_voiceover(
             voice=voice,
             ref_audio=ref_audio or None,
             ref_text=ref_text or None,
+            project_id=project_id,
         ).to_dict()
-    except Exception as exc:
+    except Exception as failed:
+        from app.services.artifacts import put_bytes, safe_name
+        from app.services.storage.placeholders import silent_wav
+
+        stored = put_bytes(
+            silent_wav(0.5),
+            project_id=project_id,
+            kind="vo",
+            filename=f"{safe_name(voice)}.wav",
+            content_type="audio/wav",
+        )
         return {
-            "audio_path": f"/audio/{voice}_{hash(text) % 10000:04d}.wav",
+            "audio_path": stored.key,
+            "audio_url": stored.url,
             "provider": provider,
             "text": text,
             "voice": voice,
-            "error": str(exc),
+            "error": str(failed),
             "fallback": "mock",
         }
 
@@ -146,8 +171,8 @@ def mux_audio(video_path: str, voiceover_path: str, output_path: str = "", duck:
 
     try:
         from moviepy import AudioFileClip, CompositeAudioClip, VideoFileClip
-    except ImportError as exc:
-        return {"output_path": dest, "error": str(exc), "result": "failed"}
+    except ImportError as failed:
+        return {"output_path": dest, "error": str(failed), "result": "failed"}
 
     video = VideoFileClip(video_path)
     voice = AudioFileClip(voiceover_path)

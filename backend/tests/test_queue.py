@@ -61,7 +61,8 @@ class TestBullmqEnqueue:
 class TestWorkerExecute:
     def test_execute_mix_job(self, monkeypatch, tmp_path):
         monkeypatch.setenv("QUEUE_BACKEND", "inline")
-        monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path}/queue-worker.db")
+        monkeypatch.setenv("DB_ENGINE", "sqlite")
+        monkeypatch.setenv("DB_NAME", str(tmp_path / "queue-worker.db"))
         reset_settings()
         init_db()
         db = db_session.SessionLocal()
@@ -84,7 +85,8 @@ class TestWorkerExecute:
         db.close()
 
     def test_unknown_type_fails(self, monkeypatch, tmp_path):
-        monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path}/queue-unknown.db")
+        monkeypatch.setenv("DB_ENGINE", "sqlite")
+        monkeypatch.setenv("DB_NAME", str(tmp_path / "queue-unknown.db"))
         reset_settings()
         init_db()
         db = db_session.SessionLocal()

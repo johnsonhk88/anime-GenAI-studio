@@ -1,8 +1,16 @@
 # Quickstart
 
-Path A (mocks + UI) first. No GPU, no API keys.
+Path A (mocks + studio) first. No GPU, no API keys.
 
-## 1. Backend
+## 1. Postgres
+
+From the **repo root**:
+
+```bash
+docker compose up -d postgres
+```
+
+## 2. Backend
 
 ```bash
 cd backend
@@ -17,12 +25,22 @@ In `.env`:
 ```env
 DEFAULT_MODE=hybrid
 MOCK_PROVIDERS=true
-DATABASE_URL=sqlite:///./data/workflow.db
+DB_HOST=localhost
+DB_PORT=5432
+DB_NAME=anime_workflow
+DB_USER=anime
+DB_PASSWORD=anime
+DB_SCHEMA=public
 ```
 
+No `DATABASE_URL`. Schema: [10-database.md](10-database.md).
+
 ```bash
+alembic upgrade head
 uvicorn app.main:app --reload --port 8000
 ```
+
+Uvicorn also applies Alembic on Postgres boot. Use **8000**, not 800.
 
 http://localhost:8000/docs
 
@@ -31,11 +49,11 @@ curl -s http://localhost:8000/health
 curl -s http://localhost:8000/health/slots | python3 -m json.tool
 ```
 
-Hybrid slots should be `openrouter` / `vllm_omni` / `minimax_h3` / `qwen3_tts` with `mock_providers: true` (cheap online LLM + local video). That JSON is engine routing — not Gemini/Veo.
+Hybrid slots should be `openrouter` / `vllm_omni` / `minimax_h3` / `qwen3_tts` with `mock_providers: true`. That JSON is engine routing — not Gemini/Veo.
 
 The coordinator may fail to start without an LLM; **workflow chat still works**.
 
-## 2. Frontend (Cutting Room)
+## 3. Frontend (Cutting Room)
 
 ```bash
 cd frontend
@@ -46,15 +64,17 @@ npm run dev
 http://localhost:5173 — Vite proxies `/api` to `:8000`.
 
 1. **New project**
-2. Send a brief, e.g. `Dark-fantasy 30s short, scarred swordsman vs temple spirit, rain.`
-3. Boards fill: storyboard, characters, scenes, objects, VO, BGM
-4. Buttons: Regen VO audio · Regen BGM · Mix
+2. Brief in **Director**, e.g. `Dark-fantasy 30s short, scarred swordsman vs temple spirit, rain.`
+3. Filmstrip fills. Pick a shot → **Generate still** / **Generate clip**
+4. Optional: drop a reference still on the stage
+5. **Regen VO** · **Regen BGM** · **Mix**
+6. Pipeline: brief → bible → still → clip → vo → bgm → mix
 
 Same thing via curl: [08-workflow.md](08-workflow.md).
 
-Jobs run **in-process** with the default `QUEUE_BACKEND=inline`. To enqueue through Redis and leave the UI responsive, follow [09-continuous-workflow.md](09-continuous-workflow.md).
+Jobs run **in-process** with `QUEUE_BACKEND=inline`. Redis worker: [09-continuous-workflow.md](09-continuous-workflow.md).
 
-## 3. Tests
+## 4. Tests
 
 ```bash
 cd backend
@@ -62,9 +82,9 @@ source .venv/bin/activate
 pytest tests/ -v
 ```
 
-Pytest forces mocks and a temp SQLite file.
+Pytest forces mocks and a temp SQLite file (`DB_ENGINE=sqlite`). It does not use Docker Postgres.
 
-## 4. Optional: engine smoke (not required for chat)
+## 5. Optional: engine smoke (not required for chat)
 
 ```bash
 python3 - <<'PY'
@@ -75,9 +95,9 @@ print(analyze_anime_clip("/tmp/anime.mp4", "hybrid")["provider"])
 PY
 ```
 
-## 5. Optional: Deep Agents `/generate`
+## 6. Optional: Deep Agents `/generate`
 
-Needs a live coordinator LLM (LM Studio by default). **Blocking.** Prefer the Cutting Room for day-to-day work.
+Needs a live coordinator LLM. **Blocking.** Prefer the Cutting Room.
 
 ```bash
 curl -s -X POST http://localhost:8000/generate \
@@ -87,8 +107,9 @@ curl -s -X POST http://localhost:8000/generate \
 
 503 means the agent was not built — use `/api/projects` instead.
 
-## 6. Next
+## 7. Next
 
+- Database / DBeaver: [10-database.md](10-database.md)
 - Keep it running (Redis + worker): [09-continuous-workflow.md](09-continuous-workflow.md)
 - Film objects and jobs: [08-workflow.md](08-workflow.md)
 - Real Seedance / GPT Image: [04-cloud-providers.md](04-cloud-providers.md)
