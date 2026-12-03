@@ -1,10 +1,10 @@
-# anime-to-live-action-Short-generate-by-GenAI
+# anime-GenAI-studio
 
 Brief a live-action short in **Director chat**, lock **characters / scenes / objects / VO / BGM**, generate **per-shot stills and clips**, then **mix**. Upload anime stills or clips as reference.
 
-> **Repo**: https://github.com/johnsonhk88/anime-to-live-action-Short-generate-by-GenAI
+> **Repo**: https://github.com/johnsonhk88/anime-GenAI-studio
 
-**Status**: Cutting Room studio is usable with mocks (brief → bible → stills/clips placeholders → VO WAV → BGM silence → mix plan). GPU/cloud engines are adapters. Keep `MOCK_PROVIDERS=true` until keys and local engines are wired.
+**Status**: anime-GenAI-studio is usable with mocks (brief → bible → stills/clips placeholders → VO WAV → BGM silence → mix plan). GPU/cloud engines are adapters. Keep `MOCK_PROVIDERS=true` until keys and local engines are wired.
 
 ---
 
@@ -110,7 +110,7 @@ MinIO in compose is on **9100** (API) / **9101** (console) so it does not collid
 
 | Port | What |
 |------|------|
-| 5173 | Cutting Room UI |
+| 5173 | anime-GenAI-studio UI |
 | 8000 | This API (`uvicorn`). Also default **text** vLLM — do not run both on 8000 |
 | 5432 | Postgres |
 | 6379 | Redis |
@@ -159,7 +159,7 @@ Index: [docs/README.md](docs/README.md)
 ## Layout
 
 ```
-frontend/                     Cutting Room (Vite, React 19, Tailwind, shadcn)
+frontend/                     anime-GenAI-studio (Vite, React 19, Tailwind, shadcn)
 backend/app/api/             workflow REST + /api/media
 backend/app/workflow/        director, actions, jobs, mix
 backend/app/queue/           Redis/BullMQ enqueue + worker

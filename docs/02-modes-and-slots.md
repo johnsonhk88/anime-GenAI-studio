@@ -1,6 +1,6 @@
 # Modes and slots
 
-**Service layer.** The Cutting Room ([08-workflow.md](08-workflow.md)) picks a project `mode`; these slots decide which engines jobs call.
+**Service layer.** anime-GenAI-studio ([08-workflow.md](08-workflow.md)) picks a project `mode`; these slots decide which engines jobs call.
 
 A **mode** is only a bundle of defaults. Each run has four slots: `llm`, `image`, `video`, `tts`. Any slot can be overridden without changing mode.
 

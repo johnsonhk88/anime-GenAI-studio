@@ -7,7 +7,7 @@ import { AssetBin } from "./AssetBin.jsx";
 export function Rail({ projects, project, busy, onCreate, onOpen, onUpload }) {
   return (
     <aside className="flex h-full flex-col overflow-hidden border-r border-rule bg-rail px-3.5 py-4">
-      <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-tungsten">Cutting Room</p>
+      <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-tungsten">anime-GenAI-studio</p>
       <p className="mb-4 mt-1 text-[13px] text-mute">Anime → live action</p>
       <Button variant="primary" width="full" onClick={onCreate} disabled={busy}>
         New project

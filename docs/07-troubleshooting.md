@@ -69,7 +69,7 @@ curl -s http://127.0.0.1:8000/v1/models
 | 30000 | SGLang |
 | 8080 | Strata |
 | 8188 | ComfyUI |
-| 5173 | Cutting Room UI |
+| 5173 | anime-GenAI-studio UI |
 | 5432 | Postgres |
 | 6379 | Redis (BullMQ) |
 | 9100 | MinIO S3 API (host; container 9000) |

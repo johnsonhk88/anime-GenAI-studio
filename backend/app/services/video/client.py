@@ -83,8 +83,8 @@ def _seedance_openrouter(
             "modalities": ["video", "audio"] if generate_audio else ["video"],
         },
         headers={
-            "HTTP-Referer": "https://github.com/johnsonhk88/anime-to-live-action-Short-generate-by-GenAI",
-            "X-Title": "anime-to-live-action",
+            "HTTP-Referer": "https://github.com/johnsonhk88/anime-GenAI-studio",
+            "X-Title": "anime-GenAI-studio",
         },
         timeout=600.0,
     )

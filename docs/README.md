@@ -9,7 +9,7 @@ There are **two layers**:
 
 | # | Guide | Contents |
 |---|-------|----------|
-| 1 | [Quickstart](01-quickstart.md) | Install, Cutting Room studio, mocks, pytest |
+| 1 | [Quickstart](01-quickstart.md) | Install, anime-GenAI-studio, mocks, pytest |
 | 2 | [Modes and slots](02-modes-and-slots.md) | local / cloud / hybrid engine defaults |
 | 3 | [Local engines](03-local-engines.md) | LM Studio, vLLM, Omni, SGLang, Strata, Comfy |
 | 4 | [Cloud providers](04-cloud-providers.md) | OpenRouter, Seedance, GPT Image 2, Grok |

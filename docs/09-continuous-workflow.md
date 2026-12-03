@@ -1,6 +1,6 @@
 # Continuous workflow
 
-Keep the Cutting Room running day to day: Redis + BullMQ worker, API, UI. Jobs (VO, BGM, stills, mix) run in the background so chat does not block.
+Keep anime-GenAI-studio running day to day: Redis + BullMQ worker, API, UI. Jobs (VO, BGM, stills, mix) run in the background so chat does not block.
 
 Always run backend commands from `backend/` so `.env`, `app`, and Alembic resolve. Postgres schema: [10-database.md](10-database.md).
 

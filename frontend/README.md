@@ -1,4 +1,4 @@
-# Cutting Room (frontend)
+# anime-GenAI-studio (frontend)
 
 Vite + **React 19** + **Tailwind CSS** + **shadcn/ui** (Radix) studio for the workflow API.
 

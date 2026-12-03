@@ -53,7 +53,7 @@ Hybrid slots should be `openrouter` / `vllm_omni` / `minimax_h3` / `qwen3_tts` w
 
 The coordinator may fail to start without an LLM; **workflow chat still works**.
 
-## 3. Frontend (Cutting Room)
+## 3. Frontend (anime-GenAI-studio)
 
 ```bash
 cd frontend
@@ -97,7 +97,7 @@ PY
 
 ## 6. Optional: Deep Agents `/generate`
 
-Needs a live coordinator LLM. **Blocking.** Prefer the Cutting Room.
+Needs a live coordinator LLM. **Blocking.** Prefer anime-GenAI-studio.
 
 ```bash
 curl -s -X POST http://localhost:8000/generate \

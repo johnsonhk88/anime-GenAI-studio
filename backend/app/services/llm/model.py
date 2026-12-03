@@ -28,7 +28,7 @@ def build_chat_model(mode: str | None = None):
     }
     if profile_id == "openrouter":
         kwargs["default_headers"] = {
-            "HTTP-Referer": "https://github.com/johnsonhk88/anime-to-live-action-Short-generate-by-GenAI",
-            "X-Title": "anime-to-live-action",
+            "HTTP-Referer": "https://github.com/johnsonhk88/anime-GenAI-studio",
+            "X-Title": "anime-GenAI-studio",
         }
     return ChatOpenAI(**kwargs)

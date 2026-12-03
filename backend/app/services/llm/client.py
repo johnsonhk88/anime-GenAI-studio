@@ -114,8 +114,8 @@ def get_llm_client(mode: str = "hybrid", transport: httpx.BaseTransport | None =
     extra = {}
     if profile_id == "openrouter":
         extra = {
-            "HTTP-Referer": "https://github.com/johnsonhk88/anime-to-live-action-Short-generate-by-GenAI",
-            "X-Title": "anime-to-live-action",
+            "HTTP-Referer": "https://github.com/johnsonhk88/anime-GenAI-studio",
+            "X-Title": "anime-GenAI-studio",
         }
     return OpenAICompatClient(
         base_url=profile_base_url("llm", profile_id, settings),
