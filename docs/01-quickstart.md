@@ -112,7 +112,7 @@ curl -s -X POST http://localhost:8000/generate \
 - Database / DBeaver: [10-database.md](10-database.md)
 - Keep it running (Redis + worker): [09-continuous-workflow.md](09-continuous-workflow.md)
 - Film objects and jobs: [08-workflow.md](08-workflow.md)
-- Real Seedance / GPT Image: [04-cloud-providers.md](04-cloud-providers.md)
+- Real Google AI Studio / Seedance / GPT Image: [04-cloud-providers.md](04-cloud-providers.md)
 - Local Omni / vLLM: [03-local-engines.md](03-local-engines.md)
 
 Notebooks in `backend/notebooks/` only probe engines. They are not the product.

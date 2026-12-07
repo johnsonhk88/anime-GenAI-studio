@@ -2,7 +2,7 @@
 
 import pytest
 
-from app.core.config import ConfigurationError, Settings, get_settings, reset_settings
+from app.core.config import ConfigurationError, Settings, get_settings, profile_api_key, reset_settings
 from app.core.profiles import LLM_PROFILES
 
 
@@ -61,6 +61,7 @@ class TestSettings:
 
     def test_api_key_fields_are_optional(self, monkeypatch):
         settings = Settings(_env_file=None)
+        assert settings.gemini_api_key is None
         assert settings.google_api_key is None
         assert settings.openai_api_key is None
         assert settings.openrouter_api_key is None
@@ -114,6 +115,50 @@ class TestGetSettings:
             get_settings()
         assert "Missing API Key" in str(exc_info.value)
         assert "OPENROUTER_API_KEY" in str(exc_info.value)
+
+    def test_cloud_mode_requires_google_key(self, monkeypatch):
+        monkeypatch.chdir("/tmp")
+        monkeypatch.setenv("DEFAULT_MODE", "cloud")
+        monkeypatch.setenv("MOCK_PROVIDERS", "false")
+        monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-test")
+        monkeypatch.setenv("OPENAI_API_KEY", "sk-openai-test")
+        monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+        monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
+        monkeypatch.delenv("IMAGE_PROVIDER", raising=False)
+        monkeypatch.delenv("VIDEO_PROVIDER", raising=False)
+        reset_settings()
+        with pytest.raises(ConfigurationError) as exc_info:
+            get_settings()
+        message = str(exc_info.value)
+        assert "GEMINI_API_KEY" in message
+        assert "GOOGLE_API_KEY" in message
+
+    def test_cloud_mode_accepts_gemini_key_alone(self, monkeypatch):
+        monkeypatch.chdir("/tmp")
+        monkeypatch.setenv("DEFAULT_MODE", "cloud")
+        monkeypatch.setenv("MOCK_PROVIDERS", "false")
+        monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-test")
+        monkeypatch.setenv("OPENAI_API_KEY", "sk-openai-test")
+        monkeypatch.setenv("GEMINI_API_KEY", "gemini-test")
+        monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
+        reset_settings()
+        settings = get_settings()
+        assert profile_api_key("image", "nano_banana_2", settings) == "gemini-test"
+        assert profile_api_key("video", "gemini_omni", settings) == "gemini-test"
+
+    def test_gemini_key_wins_over_google_key(self, monkeypatch):
+        monkeypatch.setenv("GEMINI_API_KEY", "gemini-test")
+        monkeypatch.setenv("GOOGLE_API_KEY", "google-test")
+        reset_settings()
+        settings = get_settings()
+        assert profile_api_key("image", "nano_banana_2", settings) == "gemini-test"
+
+    def test_google_key_used_when_gemini_absent(self, monkeypatch):
+        monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+        monkeypatch.setenv("GOOGLE_API_KEY", "google-test")
+        reset_settings()
+        settings = get_settings()
+        assert profile_api_key("video", "gemini_omni", settings) == "google-test"
 
     def test_mock_skips_key_check(self, monkeypatch):
         monkeypatch.chdir("/tmp")

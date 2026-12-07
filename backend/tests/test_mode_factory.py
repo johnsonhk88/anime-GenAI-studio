@@ -2,6 +2,7 @@
 
 import pytest
 
+from app.core.config import reset_settings
 from app.core.modes import ExecutionMode
 from app.services.mode_factory import (
     get_analysis_provider,
@@ -27,8 +28,8 @@ class TestResolveSlots:
         slots = resolve_slots("cloud")
         assert slots.to_dict() == {
             "llm": "openrouter",
-            "image": "gpt_image_2",
-            "video": "seedance_2.5",
+            "image": "nano_banana_2",
+            "video": "gemini_omni",
             "tts": "openai_speech",
         }
 
@@ -39,6 +40,18 @@ class TestResolveSlots:
             "image": "vllm_omni",
             "video": "minimax_h3",
             "tts": "qwen3_tts",
+        }
+
+    def test_cloud_overrides_keep_openai_and_openrouter(self, monkeypatch):
+        monkeypatch.setenv("IMAGE_PROVIDER", "gpt_image_2")
+        monkeypatch.setenv("VIDEO_PROVIDER", "seedance_2.5")
+        reset_settings()
+        slots = resolve_slots("cloud")
+        assert slots.to_dict() == {
+            "llm": "openrouter",
+            "image": "gpt_image_2",
+            "video": "seedance_2.5",
+            "tts": "openai_speech",
         }
 
     def test_hybrid_is_default_for_unknown(self):
@@ -62,14 +75,14 @@ class TestProviderGetters:
 
     @pytest.mark.parametrize(
         "mode,expected",
-        [("local", "vllm_omni"), ("cloud", "gpt_image_2"), ("hybrid", "vllm_omni")],
+        [("local", "vllm_omni"), ("cloud", "nano_banana_2"), ("hybrid", "vllm_omni")],
     )
     def test_image_provider(self, mode, expected):
         assert get_image_gen_provider(mode) == expected
 
     @pytest.mark.parametrize(
         "mode,expected",
-        [("local", "minimax_h3"), ("cloud", "seedance_2.5"), ("hybrid", "minimax_h3")],
+        [("local", "minimax_h3"), ("cloud", "gemini_omni"), ("hybrid", "minimax_h3")],
     )
     def test_video_provider(self, mode, expected):
         assert get_video_gen_provider(mode) == expected

@@ -102,35 +102,18 @@ def _openai_images(
 
 def _nano_banana(prompt: str, model: str, api_key: Optional[str], size: str, project_id: str = "shared") -> ImageResult:
     if not api_key:
-        raise RuntimeError("GOOGLE_API_KEY is required for nano_banana_2")
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-    response = request(
-        "POST",
-        url,
-        json={
-            "contents": [{"parts": [{"text": prompt}]}],
-            "generationConfig": {"responseModalities": ["IMAGE", "TEXT"]},
-        },
-        headers={"x-goog-api-key": api_key, "Content-Type": "application/json"},
-        timeout=180.0,
-    )
-    payload = response.json()
-    for candidate in payload.get("candidates", []):
-        for part in candidate.get("content", {}).get("parts", []):
-            inline = part.get("inlineData") or part.get("inline_data") or {}
-            data = inline.get("data")
-            if data:
-                import base64
+        raise RuntimeError("GEMINI_API_KEY or GOOGLE_API_KEY is required for nano_banana_2")
+    from app.services.google.client import generate_studio_image
 
-                stored = put_bytes(
-                    base64.b64decode(data),
-                    project_id=project_id,
-                    kind="still",
-                    filename=f"{safe_name(prompt)}_nano_banana.png",
-                    content_type="image/png",
-                )
-                return ImageResult(stored.key, "nano_banana_2", model, prompt, size)
-    raise RuntimeError(f"nano_banana_2 returned no image: {payload}")
+    raw = generate_studio_image(api_key, model, prompt, size)
+    stored = put_bytes(
+        raw,
+        project_id=project_id,
+        kind="still",
+        filename=f"{safe_name(prompt)}_nano_banana.png",
+        content_type="image/png",
+    )
+    return ImageResult(stored.key, "nano_banana_2", model, prompt, size)
 
 
 def _comfy_image(base_url: str, prompt: str, size: str) -> ImageResult:
@@ -140,7 +123,7 @@ def _comfy_image(base_url: str, prompt: str, size: str) -> ImageResult:
     if not workflow_path.exists():
         raise RuntimeError(
             "ComfyUI image generation needs backend/workflows/txt2img.json. "
-            "Set IMAGE_PROVIDER=vllm_omni or gpt_image_2, or add a Comfy workflow."
+            "Set IMAGE_PROVIDER=vllm_omni, nano_banana_2, or gpt_image_2, or add a Comfy workflow."
         )
     import json
 
@@ -203,7 +186,11 @@ class ImageClient:
                 project_id=project_id,
             )
         if self.provider == "nano_banana_2":
-            return _nano_banana(prompt, model, api_key, size, project_id=project_id)
+            result = _nano_banana(prompt, model, api_key, size, project_id=project_id)
+            if image_url:
+                result.extra["ignored_image_url"] = image_url
+                result.extra["note"] = "nano_banana_2 is text-to-image; use gpt_image_2 for reference edits"
+            return result
         if self.provider == "comfyui":
             return _comfy_image(base_url, prompt, size)
         raise RuntimeError(f"Unsupported image provider: {self.provider}")

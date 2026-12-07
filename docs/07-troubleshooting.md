@@ -5,8 +5,10 @@
 Boxed `ConfigurationError` for an **active** slot. Workflow chat with `MOCK_PROVIDERS=true` does not need cloud keys.
 
 - Hybrid live → `OPENROUTER_API_KEY` for the **LLM** only; video defaults to local H3
-- Cloud video / opt-in Seedance → `VIDEO_PROVIDER=seedance_2.5` plus that same OpenRouter key (or direct Seedance keys)
-- Cloud image → `OPENAI_API_KEY`
+- Cloud image/video → `GEMINI_API_KEY` or `GOOGLE_API_KEY` (`GEMINI_API_KEY` wins if both are set)
+- Cloud TTS → `OPENAI_API_KEY` unless `TTS_PROFILE=none`
+- Opt-in Seedance → `VIDEO_PROVIDER=seedance_2.5` plus `OPENROUTER_API_KEY` (or direct Seedance keys)
+- Opt-in GPT Image 2 → `IMAGE_PROVIDER=gpt_image_2` plus `OPENAI_API_KEY`
 - Direct Seedance → `SEEDANCE_BASE_URL` + `SEEDANCE_API_KEY`
 
 The API **still starts** if the Deep Agents coordinator fails; `/generate` then returns 503. Use `/api/projects` / the UI.
@@ -110,4 +112,4 @@ cwd `backend/`, venv has `fastmcp`, `/reload` in OpenCode. Smoke: `list_slots`.
 
 ## Notebooks mention Gemini / Veo
 
-Optional probes only. Product routing is `/health/slots` + workflow projects.
+`google-ai-studio-gemini-test.ipynb` is the cloud image/video reference (Gemini image + Gemini Omni). `03_test_gemini.ipynb` is an older probe. Veo is not the product video path — that is `gemini_omni`. Routing is still `/health/slots`.

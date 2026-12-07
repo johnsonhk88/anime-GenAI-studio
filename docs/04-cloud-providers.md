@@ -4,7 +4,7 @@
 
 Cloud slots also use HTTP. LLM chat is OpenAI-compatible. Image and video APIs differ per vendor.
 
-## OpenRouter (default cloud LLM + default Seedance backend)
+## OpenRouter (default cloud LLM + opt-in Seedance backend)
 
 ```env
 LLM_PROFILE=openrouter
@@ -13,13 +13,32 @@ OPENROUTER_BASE_URL=https://openrouter.ai/api/v1
 LLM_MODEL=anthropic/claude-sonnet-4.6
 ```
 
-Hybrid **video** also uses this key when `SEEDANCE_BACKEND=openrouter` (the default).
+Hybrid **video** does not use this key. Cloud video defaults to Google AI Studio. Seedance via OpenRouter is opt-in (`VIDEO_PROVIDER=seedance_2.5`, `SEEDANCE_BACKEND=openrouter`).
 
-## Seedance 2.5 (default **cloud** video only)
+## Google AI Studio (default **cloud** image and video)
 
-Hybrid video is **local** MiniMax H3 — clip APIs are the expensive part. Use Seedance when `DEFAULT_MODE=cloud` or you set `VIDEO_PROVIDER=seedance_2.5`. Veo is optional fallback (`VIDEO_PROVIDER=veo`).
+Hong Kong OpenRouter accounts are blocked from image/video models. Cloud mode uses the Gemini Developer API (`google-genai`), the path verified in `backend/notebooks/google-ai-studio-gemini-test.ipynb`. Hybrid stills and clips stay local.
 
-### OpenRouter backend (default)
+```env
+IMAGE_PROVIDER=nano_banana_2
+IMAGE_MODEL=gemini-3.1-flash-lite-image
+VIDEO_PROVIDER=gemini_omni
+VIDEO_MODEL=gemini-omni-flash-preview
+GEMINI_API_KEY=...
+# GOOGLE_API_KEY=...   # used only when GEMINI_API_KEY is unset
+```
+
+`GEMINI_API_KEY` wins if both are set. An exported variable overrides `.env`. `AQ.` keys need `google-genai>=3.7.0`.
+
+Image calls `models.generate_content` with an image response modality. Video calls `interactions.create` (Gemini Omni, not Veo). Both are text-in only: reference-image edits stay on GPT Image 2, and image-to-video stays on Seedance.
+
+`VIDEO_PROVIDER=veo` is still listed and not implemented. Use `gemini_omni`.
+
+## Seedance 2.5 (opt-in cloud video)
+
+Hybrid video is **local** MiniMax H3 — clip APIs are the expensive part. Seedance is not the cloud default. Set `VIDEO_PROVIDER=seedance_2.5` when you want it.
+
+### OpenRouter backend (default Seedance transport)
 
 ```env
 VIDEO_PROVIDER=seedance_2.5
@@ -43,7 +62,7 @@ SEEDANCE_MODEL=seedance-2.5
 
 Seedance can emit **native scene audio**. Use TTS only when you need a controlled narrator or cloned character voice (`TTS_PROFILE=none` to skip).
 
-## GPT Image 2 (default cloud image)
+## GPT Image 2 (opt-in cloud image)
 
 ```env
 IMAGE_PROVIDER=gpt_image_2
@@ -51,16 +70,7 @@ OPENAI_API_KEY=...
 IMAGE_MODEL=gpt-image-2
 ```
 
-Best default for identity-from-reference character sheets.
-
-## Nano Banana 2 (optional Google image)
-
-Not required. Photoreal / cinematic stills.
-
-```env
-IMAGE_PROVIDER=nano_banana_2
-GOOGLE_API_KEY=...
-```
+Use this when a reference image must drive identity. The Google image path is text-to-image.
 
 ## Other cloud LLMs
 
@@ -100,14 +110,22 @@ LLM_MODEL=your-cheap-openrouter-id
 # VIDEO_PROVIDER=minimax_h3  (default)
 ```
 
-Need Seedance for one project anyway:
+Need online stills or clips on a hybrid project:
+
+```env
+IMAGE_PROVIDER=nano_banana_2
+VIDEO_PROVIDER=gemini_omni
+GEMINI_API_KEY=...
+```
+
+OpenRouter Seedance instead:
 
 ```env
 VIDEO_PROVIDER=seedance_2.5
 SEEDANCE_BACKEND=openrouter
 ```
 
-If Omni is not running, stills can go to GPT Image 2 (costs extra):
+Reference-image stills (costs extra, OpenAI):
 
 ```env
 IMAGE_PROVIDER=gpt_image_2
@@ -119,8 +137,9 @@ OPENAI_API_KEY=...
 ```env
 DEFAULT_MODE=cloud
 MOCK_PROVIDERS=false
-OPENROUTER_API_KEY=...
-OPENAI_API_KEY=...
+OPENROUTER_API_KEY=...          # LLM
+GEMINI_API_KEY=...              # image + video
+OPENAI_API_KEY=...              # TTS (openai_speech); or TTS_PROFILE=none
 ```
 
 ## Outputs

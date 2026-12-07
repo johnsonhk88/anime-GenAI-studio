@@ -146,16 +146,16 @@ IMAGE_PROFILES: dict[str, EngineProfile] = {
         default_model="gpt-image-2",
         api_key_env="OPENAI_API_KEY",
         local=False,
-        notes="Default cloud image. Character sheets / identity from reference.",
+        notes="Opt-in cloud image. Character sheets / identity from a reference image.",
     ),
     "nano_banana_2": EngineProfile(
         id="nano_banana_2",
         kind="image",
         default_base_url="https://generativelanguage.googleapis.com/v1beta",
-        default_model="gemini-3.1-flash-image",
+        default_model="gemini-3.1-flash-lite-image",
         api_key_env="GOOGLE_API_KEY",
         local=False,
-        notes="Google Nano Banana 2 (Gemini image). Optional, not required.",
+        notes="Default cloud image. Google AI Studio Gemini image (GEMINI_API_KEY or GOOGLE_API_KEY).",
     ),
 }
 
@@ -167,7 +167,7 @@ VIDEO_PROFILES: dict[str, EngineProfile] = {
         default_model="bytedance/seedance-2.5",
         api_key_env="OPENROUTER_API_KEY",
         local=False,
-        notes="Default cloud video. Backend openrouter|direct (SEEDANCE_BACKEND).",
+        notes="Opt-in cloud video. Backend openrouter|direct (SEEDANCE_BACKEND).",
     ),
     "minimax_h3": EngineProfile(
         id="minimax_h3",
@@ -187,6 +187,15 @@ VIDEO_PROFILES: dict[str, EngineProfile] = {
         local=True,
         notes="Local draft/iteration via ComfyUI LTX-2.5 workflows.",
     ),
+    "gemini_omni": EngineProfile(
+        id="gemini_omni",
+        kind="video",
+        default_base_url="https://generativelanguage.googleapis.com/v1beta",
+        default_model="gemini-omni-flash-preview",
+        api_key_env="GOOGLE_API_KEY",
+        local=False,
+        notes="Default cloud video. Gemini Omni via Interactions API (GEMINI_API_KEY or GOOGLE_API_KEY).",
+    ),
     "veo": EngineProfile(
         id="veo",
         kind="video",
@@ -194,7 +203,7 @@ VIDEO_PROFILES: dict[str, EngineProfile] = {
         default_model="veo-3.1",
         api_key_env="GOOGLE_API_KEY",
         local=False,
-        notes="Optional fallback. Not the default cloud video path.",
+        notes="Listed only. Not implemented — use gemini_omni for Google AI Studio video.",
     ),
 }
 

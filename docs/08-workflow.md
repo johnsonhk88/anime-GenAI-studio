@@ -13,7 +13,7 @@ A **project** holds:
 
 Chat and uploads write the same records. Regenerating one VO line must not rebuild the whole film.
 
-Project `mode=hybrid` (default) = cheap OpenRouter LLM + **local** MiniMax H3 video. Seedance is `mode=cloud` (or override `VIDEO_PROVIDER`).
+Project `mode=hybrid` (default) = cheap OpenRouter LLM + **local** MiniMax H3 video. Cloud image/video is Google AI Studio (`mode=cloud`). Seedance is an override (`VIDEO_PROVIDER=seedance_2.5`).
 
 Postgres via `DB_HOST` / `DB_NAME` / `DB_USER` / `DB_PASSWORD` / `DB_PORT` / `DB_SCHEMA`. `docker compose up -d postgres`. Migrations: [10-database.md](10-database.md).
 

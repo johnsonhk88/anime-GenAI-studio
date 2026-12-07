@@ -123,14 +123,14 @@ MinIO in compose is on **9100** (API) / **9101** (console) so it does not collid
 
 ## Service modes (mocks off)
 
-**Hybrid** = inexpensive online LLM + **local video** (Seedance/Veo stay on `cloud` because clip APIs dominate cost).
+**Hybrid** = inexpensive online LLM + **local video** (Gemini Omni / Seedance stay on `cloud` because clip APIs dominate cost).
 
 `LLM_PROFILE` / `IMAGE_PROVIDER` / `VIDEO_PROVIDER` / `TTS_PROFILE` override any cell. [docs/02-modes-and-slots.md](docs/02-modes-and-slots.md)
 
 | Mode | LLM | Image | Video | TTS |
 |------|-----|-------|-------|-----|
 | **local** | LM Studio | vLLM-Omni Qwen-Image | MiniMax H3 | Qwen3-TTS |
-| **cloud** | OpenRouter | GPT Image 2 | Seedance 2.5 | OpenAI speech |
+| **cloud** | OpenRouter | Gemini image (AI Studio) | Gemini Omni | OpenAI speech |
 | **hybrid** (default) | OpenRouter (cheap LLM) | vLLM-Omni Qwen-Image | MiniMax H3 (local video) | Qwen3-TTS |
 
 ---
@@ -146,7 +146,7 @@ MinIO in compose is on **9100** (API) / **9101** (console) so it does not collid
 | [HTTP API](docs/06-api.md) | `/api/projects`, `/api/media`, `/generate` |
 | [Modes and slots](docs/02-modes-and-slots.md) | Engine routing |
 | [Local engines](docs/03-local-engines.md) | LM Studio, vLLM, Omni, SGLang, Strata, Comfy |
-| [Cloud providers](docs/04-cloud-providers.md) | OpenRouter, Seedance, GPT Image 2 |
+| [Cloud providers](docs/04-cloud-providers.md) | OpenRouter, Google AI Studio, Seedance, GPT Image 2 |
 | [MCP](docs/05-mcp.md) | OpenCode tools |
 | [Troubleshooting](docs/07-troubleshooting.md) | Keys, ports, empty DB, MinIO 9000 clash |
 | [Env](backend/.env.example) | Every variable |

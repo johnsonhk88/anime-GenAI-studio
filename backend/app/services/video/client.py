@@ -172,6 +172,44 @@ def _seedance_direct(
     )
 
 
+def _gemini_omni(
+    *,
+    api_key: Optional[str],
+    model: str,
+    prompt: str,
+    duration: float,
+    resolution: str,
+    aspect_ratio: str,
+    image_urls: list[str],
+) -> VideoResult:
+    if not api_key:
+        raise RuntimeError("GEMINI_API_KEY or GOOGLE_API_KEY is required for gemini_omni")
+    from app.services.google.client import generate_studio_video
+
+    raw = generate_studio_video(
+        api_key,
+        model,
+        prompt,
+        duration=duration,
+        resolution=resolution,
+        aspect_ratio=aspect_ratio,
+    )
+    dest = output_path("clips", f"{safe_name(prompt)}_gemini_omni.mp4")
+    write_bytes(dest, raw)
+    extra: dict = {"backend": "google_ai_studio", "aspect_ratio": aspect_ratio}
+    if image_urls:
+        extra["ignored_image_urls"] = list(image_urls)
+        extra["note"] = "gemini_omni is text-to-video; reference images stay on seedance_2.5"
+    return VideoResult(
+        clip_path=str(dest),
+        provider="gemini_omni",
+        model=model,
+        duration=duration,
+        resolution=resolution,
+        extra=extra,
+    )
+
+
 def _comfy_video(provider: str, base_url: str, prompt: str, duration: float) -> VideoResult:
     workflow_name = "minimax_h3.json" if provider == "minimax_h3" else "ltx_2.5.json"
     workflow_path = Path("workflows") / workflow_name
@@ -237,6 +275,16 @@ class VideoClient:
                 generate_audio=generate_audio,
                 image_urls=image_urls,
             )
+        if self.provider == "gemini_omni":
+            return _gemini_omni(
+                api_key=profile_api_key("video", self.provider, self.settings),
+                model=profile_model("video", self.provider, self.settings),
+                prompt=prompt,
+                duration=duration,
+                resolution=resolution,
+                aspect_ratio=aspect_ratio,
+                image_urls=image_urls,
+            )
         if self.provider in ("minimax_h3", "ltx_2.5"):
             return _comfy_video(
                 self.provider,
@@ -244,10 +292,12 @@ class VideoClient:
                 prompt,
                 duration,
             )
-        raise RuntimeError(
-            f"Video provider '{self.provider}' is not implemented yet "
-            f"(veo is an optional fallback, not the default path)."
-        )
+        if self.provider == "veo":
+            raise RuntimeError(
+                "Video provider 'veo' is not implemented. "
+                "Use VIDEO_PROVIDER=gemini_omni for Google AI Studio video."
+            )
+        raise RuntimeError(f"Unsupported video provider: {self.provider}")
 
 
 def get_video_client(mode: str = "hybrid") -> VideoClient:

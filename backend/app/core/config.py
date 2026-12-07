@@ -68,6 +68,7 @@ class Settings(BaseSettings):
     openai_api_key: Optional[str] = None
     xai_api_key: Optional[str] = None
     opencode_api_key: Optional[str] = None
+    gemini_api_key: Optional[str] = None
     google_api_key: Optional[str] = None
     anthropic_api_key: Optional[str] = None
     github_token: Optional[str] = None
@@ -189,6 +190,13 @@ def _env_or_attr(settings: Settings, env_var: str) -> Optional[str]:
 def _key_for_profile(settings: Settings, env_var: str | None) -> Optional[str]:
     if not env_var:
         return None
+    if env_var == "GOOGLE_API_KEY":
+        # Notebook order: GEMINI_API_KEY wins when both are set.
+        gemini = (settings.gemini_api_key or os.environ.get("GEMINI_API_KEY") or "").strip()
+        if gemini:
+            return gemini
+        google = (settings.google_api_key or os.environ.get("GOOGLE_API_KEY") or "").strip()
+        return google or None
     value = _env_or_attr(settings, env_var)
     if value:
         return value
@@ -204,11 +212,12 @@ def _key_for_profile(settings: Settings, env_var: str | None) -> Optional[str]:
 
 
 def _missing_key_error(profile_id: str, env_var: str) -> ConfigurationError:
+    label = "GEMINI_API_KEY or GOOGLE_API_KEY" if env_var == "GOOGLE_API_KEY" else env_var
     return ConfigurationError(
         f"\n{'=' * 70}\n"
         f"  Missing API Key for profile '{profile_id}'\n"
         f"\n"
-        f"  Set the {env_var} environment variable, or set MOCK_PROVIDERS=true\n"
+        f"  Set the {label} environment variable, or set MOCK_PROVIDERS=true\n"
         f"  for local dry-runs without calling real providers.\n"
         f"\n"
         f"  Quick start:\n"
@@ -381,6 +390,7 @@ def profile_base_url(kind: str, profile_id: str, settings: Settings | None = Non
         "gpt_image_2": "https://api.openai.com/v1",
         "openai_speech": "https://api.openai.com/v1",
         "nano_banana_2": "https://generativelanguage.googleapis.com/v1beta",
+        "gemini_omni": "https://generativelanguage.googleapis.com/v1beta",
         "seedance_2.5": (
             settings.seedance_base_url
             or (

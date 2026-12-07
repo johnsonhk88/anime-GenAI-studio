@@ -33,11 +33,11 @@ MODE_CONFIGS: dict[ExecutionMode, dict[str, str]] = {
     },
     ExecutionMode.CLOUD: {
         "llm": "openrouter",
-        "image": "gpt_image_2",
-        "video": "seedance_2.5",
+        "image": "nano_banana_2",
+        "video": "gemini_omni",
         "tts": "openai_speech",
     },
-    # Cheap online LLM + local pixels. Cloud video (Seedance) stays on mode=cloud.
+    # Cheap online LLM + local pixels. Cloud image/video (Google AI Studio) stays on mode=cloud.
     ExecutionMode.HYBRID: {
         "llm": "openrouter",
         "image": "vllm_omni",

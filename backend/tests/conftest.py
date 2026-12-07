@@ -42,6 +42,7 @@ def isolate_settings(monkeypatch, tmp_path):
         "OPENROUTER_API_KEY",
         "OPENAI_API_KEY",
         "GOOGLE_API_KEY",
+        "GEMINI_API_KEY",
     ):
         monkeypatch.delenv(key, raising=False)
     reset_settings()

@@ -107,5 +107,5 @@ The agent returns the final assembled video path.
 Slots are mix-and-match. Env `LLM_PROFILE` / `IMAGE_PROVIDER` / `VIDEO_PROVIDER` / `TTS_PROFILE` override the table.
 
 - **local**: LLM=LM Studio (or vLLM / SGLang / Strata), image=vLLM-Omni Qwen-Image (or SGLang Diffusion / ComfyUI), video=MiniMax H3 (or LTX 2.5), TTS=Qwen3-TTS.
-- **cloud**: LLM=OpenRouter, image=GPT Image 2 (Nano Banana 2 optional), video=Seedance 2.5 (OpenRouter or direct API), TTS=OpenAI speech (optional; Seedance already has native audio).
+- **cloud**: LLM=OpenRouter, image=Google AI Studio Gemini (`nano_banana_2`; GPT Image 2 opt-in for reference edits), video=Gemini Omni (`gemini_omni`; Seedance 2.5 opt-in via OpenRouter or direct API), TTS=OpenAI speech (optional; Seedance already has native audio).
 - **hybrid** (default): cheap online LLM (OpenRouter) + local Qwen-Image + local MiniMax H3 video + local Qwen3-TTS. Cloud clip APIs stay on `cloud` because they dominate cost.
