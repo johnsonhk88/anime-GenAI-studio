@@ -13,12 +13,12 @@ GET /health/slots
 | Mode | LLM | Image | Video | TTS |
 |------|-----|-------|-------|-----|
 | `local` | `lmstudio` | `vllm_omni` | `minimax_h3` | `qwen3_tts` |
-| `cloud` | `openrouter` | `nano_banana_2` | `gemini_omni` | `openai_speech` |
+| `cloud` | `openrouter` | `reapi` | `reapi` | `reapi` |
 | `hybrid` | `openrouter` | `vllm_omni` | `minimax_h3` | `qwen3_tts` |
 
 Unknown mode strings fall back to **hybrid**.
 
-**Why hybrid is cheap LLM + local video:** token APIs (OpenRouter, etc.) are relatively inexpensive. Clip APIs (Gemini Omni, Seedance) are not. Hybrid keeps story/chat/prompts in the cloud and burns GPU locally for H3/LTX (or Omni stills). Use `cloud` when you want Google AI Studio image/video and will pay for it.
+**Why hybrid is cheap LLM + local video:** token APIs (OpenRouter, etc.) are relatively inexpensive. Clip APIs (reAPI Seedance, Gemini Omni) are not. Hybrid keeps story/chat/prompts in the cloud and burns GPU locally for H3/LTX (or Omni stills). Use `cloud` when you want reAPI stills, clips, and voice-over and will pay for them.
 
 ## Overrides
 
@@ -29,10 +29,10 @@ Set these in `backend/.env` (see [`.env.example`](../backend/.env.example)). Emp
 | `LLM_PROFILE` | llm | `lmstudio`, `vllm`, `vllm_omni`, `sglang`, `strata`, `ollama`, `openrouter`, `grok`, `opencode_go`, `github_copilot` |
 | `LLM_MODEL` | llm model id | whatever `/v1/models` returns |
 | `LLM_BASE_URL` | llm URL override | `http://gpu-host:8000/v1` |
-| `IMAGE_PROVIDER` | image | `vllm_omni`, `sglang_diffusion`, `comfyui`, `nano_banana_2`, `gpt_image_2` |
-| `IMAGE_MODEL` | image model | `qwen-image`, `gemini-3.1-flash-lite-image`, `gpt-image-2` |
-| `VIDEO_PROVIDER` | video | `gemini_omni`, `seedance_2.5`, `minimax_h3`, `ltx_2.5`, `veo` |
-| `TTS_PROFILE` | tts | `qwen3_tts`, `cosyvoice3`, `comfy_tts`, `openai_speech`, `none` |
+| `IMAGE_PROVIDER` | image | `vllm_omni`, `sglang_diffusion`, `comfyui`, `reapi`, `nano_banana_2`, `gpt_image_2` |
+| `IMAGE_MODEL` | image model | `qwen-image`, `gpt-image-2.5-flare`, `gemini-3.1-flash-lite-image` |
+| `VIDEO_PROVIDER` | video | `reapi`, `gemini_omni`, `seedance_2.5`, `minimax_h3`, `ltx_2.5`, `veo` |
+| `TTS_PROFILE` | tts | `qwen3_tts`, `cosyvoice3`, `comfy_tts`, `reapi`, `openai_speech`, `none` |
 | `TTS_ENABLED` | tts on/off | `false` forces tts slot `none` |
 | `SEEDANCE_BACKEND` | Seedance transport | `openrouter` or `direct` |
 | `MOCK_PROVIDERS` | skip real HTTP | `true` / `false` |
@@ -46,7 +46,7 @@ Deprecated alias: `AGENT_MODEL=sglang:qwen-small` sets `LLM_PROFILE=sglang` and 
 | No network, JSON shapes | `MOCK_PROVIDERS=true` (any mode) |
 | Privacy, offline | `DEFAULT_MODE=local` |
 | Cheap LLM + local clips | `DEFAULT_MODE=hybrid` + `OPENROUTER_API_KEY` + MiniMax H3/LTX |
-| Paid cloud image/video | `DEFAULT_MODE=cloud` + OpenRouter (LLM) + `GEMINI_API_KEY` or `GOOGLE_API_KEY` |
+| Paid cloud image/video/TTS | `DEFAULT_MODE=cloud` + OpenRouter (LLM) + `REAPI_API_KEY` |
 | OpenRouter Seedance clips | `VIDEO_PROVIDER=seedance_2.5` (`SEEDANCE_BACKEND=openrouter`) |
 | GPT Image 2 character sheets | `IMAGE_PROVIDER=gpt_image_2` (reference edits; cloud default is text-to-image) |
 | Skip voice-over | `TTS_PROFILE=none` or `TTS_ENABLED=false` |
@@ -57,7 +57,7 @@ Deprecated alias: `AGENT_MODEL=sglang:qwen-small` sets `LLM_PROFILE=sglang` and 
 Only **active** slots are validated.
 
 - `local` with defaults: no cloud keys (Strata still needs `STRATA_API_KEY` if you select it)
-- `hybrid` with defaults: `OPENROUTER_API_KEY` for the LLM only. Video is local `minimax_h3`. Set `IMAGE_PROVIDER=nano_banana_2` and `VIDEO_PROVIDER=gemini_omni` only if you opt into Google stills/clips. `VIDEO_PROVIDER=seedance_2.5` opts into OpenRouter Seedance instead.
-- `cloud` with defaults: `OPENROUTER_API_KEY` (LLM) + `GEMINI_API_KEY` or `GOOGLE_API_KEY` (image and video) + `OPENAI_API_KEY` (TTS is still `openai_speech`; set `TTS_PROFILE=none` to drop it)
+- `hybrid` with defaults: `OPENROUTER_API_KEY` for the LLM only. Video is local `minimax_h3`. Set `IMAGE_PROVIDER=reapi` and `VIDEO_PROVIDER=reapi` only if you opt into paid stills/clips. `VIDEO_PROVIDER=seedance_2.5` opts into OpenRouter Seedance instead. `IMAGE_PROVIDER=nano_banana_2` / `VIDEO_PROVIDER=gemini_omni` opts into Google AI Studio.
+- `cloud` with defaults: `OPENROUTER_API_KEY` (LLM) + `REAPI_API_KEY` (image, video, and TTS). `REAPI_KEY` is accepted when `REAPI_API_KEY` is unset. Set `TTS_PROFILE=none` to drop voice-over. Google and OpenAI keys are only required if you override those slots.
 
 Startup prints a boxed error if a required key is missing.

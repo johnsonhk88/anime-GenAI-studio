@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 import re
 from typing import Optional
@@ -48,6 +49,18 @@ class Settings(BaseSettings):
     seedance_base_url: Optional[str] = None
     seedance_api_key: Optional[str] = None
     seedance_model: str = "bytedance/seedance-2.5"
+
+    reapi_base_url: str = "https://api.reapi.ai/v1"
+    reapi_api_key: Optional[str] = None
+    reapi_poll_interval: float = 3.0
+    reapi_image_timeout: float = 300.0
+    reapi_video_timeout: float = 900.0
+    reapi_audio_timeout: float = 300.0
+    reapi_tts_voice: str = "English_Trustworthy_Man"
+    reapi_tts_voice_map: str = ""
+    reapi_image_resolution: str = "1k"
+    reapi_image_quality: Optional[str] = None
+    reapi_video_resolution: Optional[str] = None
 
     # Engine URLs
     lmstudio_base_url: str = "http://127.0.0.1:1234/v1"
@@ -208,11 +221,17 @@ def _key_for_profile(settings: Settings, env_var: str | None) -> Optional[str]:
         return settings.github_token or os.environ.get("COPILOT_API_KEY")
     if env_var == "OPENCODE_API_KEY":
         return settings.opencode_api_key or os.environ.get("OPENCODE_GO_API_KEY")
+    if env_var == "REAPI_API_KEY":
+        alias = (os.environ.get("REAPI_KEY") or "").strip()
+        return alias or None
     return None
 
 
 def _missing_key_error(profile_id: str, env_var: str) -> ConfigurationError:
-    label = "GEMINI_API_KEY or GOOGLE_API_KEY" if env_var == "GOOGLE_API_KEY" else env_var
+    label = {
+        "GOOGLE_API_KEY": "GEMINI_API_KEY or GOOGLE_API_KEY",
+        "REAPI_API_KEY": "REAPI_API_KEY or REAPI_KEY",
+    }.get(env_var, env_var)
     return ConfigurationError(
         f"\n{'=' * 70}\n"
         f"  Missing API Key for profile '{profile_id}'\n"
@@ -266,6 +285,7 @@ def _validate_settings(settings: Settings) -> None:
     _validate_database(settings)
     _validate_redis(settings)
     _validate_storage(settings)
+    _validate_reapi(settings)
 
     if settings.mock_providers:
         return
@@ -344,6 +364,27 @@ def _validate_redis(settings: Settings) -> None:
         )
 
 
+def _validate_reapi(settings: Settings) -> None:
+    if settings.reapi_poll_interval <= 0:
+        raise ConfigurationError("REAPI_POLL_INTERVAL must be > 0")
+    for name, value in (
+        ("REAPI_IMAGE_TIMEOUT", settings.reapi_image_timeout),
+        ("REAPI_VIDEO_TIMEOUT", settings.reapi_video_timeout),
+        ("REAPI_AUDIO_TIMEOUT", settings.reapi_audio_timeout),
+    ):
+        if value < 1:
+            raise ConfigurationError(f"{name} must be >= 1")
+    raw_map = (settings.reapi_tts_voice_map or "").strip()
+    if not raw_map:
+        return
+    try:
+        parsed = json.loads(raw_map)
+    except json.JSONDecodeError as exc:
+        raise ConfigurationError("REAPI_TTS_VOICE_MAP must be a JSON object") from exc
+    if not isinstance(parsed, dict):
+        raise ConfigurationError("REAPI_TTS_VOICE_MAP must be a JSON object")
+
+
 def _validate_storage(settings: Settings) -> None:
     backend = (settings.storage_backend or "local").lower()
     if backend not in {"local", "s3"}:
@@ -383,6 +424,7 @@ def profile_base_url(kind: str, profile_id: str, settings: Settings | None = Non
         "comfy_tts": settings.comfyui_base_url,
         "minimax_h3": settings.comfyui_base_url,
         "ltx_2.5": settings.comfyui_base_url,
+        "reapi": settings.reapi_base_url,
         "openrouter": settings.openrouter_base_url,
         "grok": settings.grok_base_url,
         "opencode_go": settings.opencode_go_base_url,

@@ -2,7 +2,14 @@
 
 import pytest
 
-from app.core.config import ConfigurationError, Settings, get_settings, profile_api_key, reset_settings
+from app.core.config import (
+    ConfigurationError,
+    Settings,
+    get_settings,
+    profile_api_key,
+    profile_base_url,
+    reset_settings,
+)
 from app.core.profiles import LLM_PROFILES
 
 
@@ -116,31 +123,78 @@ class TestGetSettings:
         assert "Missing API Key" in str(exc_info.value)
         assert "OPENROUTER_API_KEY" in str(exc_info.value)
 
-    def test_cloud_mode_requires_google_key(self, monkeypatch):
+    def test_cloud_mode_requires_reapi_key(self, monkeypatch):
         monkeypatch.chdir("/tmp")
         monkeypatch.setenv("DEFAULT_MODE", "cloud")
         monkeypatch.setenv("MOCK_PROVIDERS", "false")
         monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-test")
-        monkeypatch.setenv("OPENAI_API_KEY", "sk-openai-test")
-        monkeypatch.delenv("GEMINI_API_KEY", raising=False)
-        monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
+        monkeypatch.delenv("REAPI_API_KEY", raising=False)
+        monkeypatch.delenv("REAPI_KEY", raising=False)
         monkeypatch.delenv("IMAGE_PROVIDER", raising=False)
         monkeypatch.delenv("VIDEO_PROVIDER", raising=False)
+        monkeypatch.delenv("TTS_PROFILE", raising=False)
         reset_settings()
         with pytest.raises(ConfigurationError) as exc_info:
             get_settings()
         message = str(exc_info.value)
-        assert "GEMINI_API_KEY" in message
-        assert "GOOGLE_API_KEY" in message
+        assert "REAPI_API_KEY" in message
+        assert "REAPI_KEY" in message
 
-    def test_cloud_mode_accepts_gemini_key_alone(self, monkeypatch):
+    def test_cloud_mode_accepts_reapi_key(self, monkeypatch):
         monkeypatch.chdir("/tmp")
         monkeypatch.setenv("DEFAULT_MODE", "cloud")
         monkeypatch.setenv("MOCK_PROVIDERS", "false")
         monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-test")
-        monkeypatch.setenv("OPENAI_API_KEY", "sk-openai-test")
+        monkeypatch.setenv("REAPI_API_KEY", "sk-reapi-test")
+        monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+        monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
+        monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+        monkeypatch.delenv("IMAGE_PROVIDER", raising=False)
+        monkeypatch.delenv("VIDEO_PROVIDER", raising=False)
+        monkeypatch.delenv("TTS_PROFILE", raising=False)
+        reset_settings()
+        settings = get_settings()
+        assert profile_api_key("image", "reapi", settings) == "sk-reapi-test"
+        assert profile_api_key("video", "reapi", settings) == "sk-reapi-test"
+        assert profile_api_key("tts", "reapi", settings) == "sk-reapi-test"
+        assert profile_base_url("image", "reapi", settings) == "https://api.reapi.ai/v1"
+
+    def test_reapi_key_alias(self, monkeypatch):
+        monkeypatch.chdir("/tmp")
+        monkeypatch.setenv("DEFAULT_MODE", "cloud")
+        monkeypatch.setenv("MOCK_PROVIDERS", "false")
+        monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-test")
+        monkeypatch.delenv("REAPI_API_KEY", raising=False)
+        monkeypatch.setenv("REAPI_KEY", "sk-alias-test")
+        reset_settings()
+        settings = get_settings()
+        assert profile_api_key("video", "reapi", settings) == "sk-alias-test"
+
+    def test_google_image_override_still_requires_google_key(self, monkeypatch):
+        monkeypatch.chdir("/tmp")
+        monkeypatch.setenv("DEFAULT_MODE", "cloud")
+        monkeypatch.setenv("MOCK_PROVIDERS", "false")
+        monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-test")
+        monkeypatch.setenv("REAPI_API_KEY", "sk-reapi-test")
+        monkeypatch.setenv("IMAGE_PROVIDER", "nano_banana_2")
+        monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+        monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
+        reset_settings()
+        with pytest.raises(ConfigurationError) as exc_info:
+            get_settings()
+        assert "GEMINI_API_KEY" in str(exc_info.value)
+
+    def test_google_override_uses_gemini_key(self, monkeypatch):
+        monkeypatch.chdir("/tmp")
+        monkeypatch.setenv("DEFAULT_MODE", "cloud")
+        monkeypatch.setenv("MOCK_PROVIDERS", "false")
+        monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-test")
+        monkeypatch.setenv("IMAGE_PROVIDER", "nano_banana_2")
+        monkeypatch.setenv("VIDEO_PROVIDER", "gemini_omni")
+        monkeypatch.setenv("TTS_PROFILE", "none")
         monkeypatch.setenv("GEMINI_API_KEY", "gemini-test")
         monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
+        monkeypatch.delenv("REAPI_API_KEY", raising=False)
         reset_settings()
         settings = get_settings()
         assert profile_api_key("image", "nano_banana_2", settings) == "gemini-test"

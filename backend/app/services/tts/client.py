@@ -3,11 +3,13 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Optional
 
-from app.core.config import get_settings, profile_api_key, profile_base_url, profile_model
+from app.core.config import Settings, get_settings, profile_api_key, profile_base_url, profile_model
 from app.core.profiles import TTS_PROFILES, require_profile
 from app.services.artifacts import put_bytes, safe_name
 from app.services.http import join_url, request
 from app.services.mode_factory import resolve_slots
+from app.services.reapi.client import ReapiClient
+from app.services.reapi.params import TTS_EMOTIONS, parse_voice_map, resolve_tts_voice
 
 
 @dataclass
@@ -26,6 +28,89 @@ class AudioResult:
             "text": self.text,
             **self.extra,
         }
+
+
+def reapi_tts_body(
+    *,
+    model: str,
+    text: str,
+    voice: str,
+    response_format: str = "wav",
+    instructions: Optional[str] = None,
+    default_voice: str = "English_Trustworthy_Man",
+    voice_map: Optional[dict[str, str]] = None,
+) -> dict:
+    voice_id = resolve_tts_voice(voice, default=default_voice, mapping=voice_map)
+    fmt = (response_format or "mp3").strip().lower()
+    if fmt not in {"mp3", "wav", "flac", "pcm", "opus"}:
+        fmt = "mp3"
+    audio_setting: dict = {"format": fmt, "sample_rate": 32000, "channel": 1}
+    if fmt == "mp3":
+        audio_setting["bitrate"] = 128000
+    voice_setting: dict = {"voice_id": voice_id, "speed": 1, "vol": 1, "pitch": 0}
+    emotion = (instructions or "").strip().lower()
+    if emotion in TTS_EMOTIONS:
+        voice_setting["emotion"] = emotion
+    return {
+        "model": model,
+        "text": text,
+        "voice_setting": voice_setting,
+        "audio_setting": audio_setting,
+    }
+
+
+def _reapi_tts(
+    *,
+    text: str,
+    model: str,
+    api_key: Optional[str],
+    voice: str,
+    response_format: str,
+    instructions: Optional[str],
+    project_id: str,
+    settings: Settings,
+    ref_audio: Optional[str] = None,
+    ref_text: Optional[str] = None,
+) -> AudioResult:
+    if not api_key:
+        raise RuntimeError("REAPI_API_KEY or REAPI_KEY is required for reapi")
+    body = reapi_tts_body(
+        model=model,
+        text=text,
+        voice=voice,
+        response_format=response_format,
+        instructions=instructions,
+        default_voice=settings.reapi_tts_voice,
+        voice_map=parse_voice_map(settings.reapi_tts_voice_map),
+    )
+    result = ReapiClient(
+        profile_base_url("tts", "reapi", settings),
+        api_key,
+        poll_interval=settings.reapi_poll_interval,
+    ).run(
+        "audio/generations",
+        body,
+        kind="audio",
+        timeout=settings.reapi_audio_timeout,
+    )
+    stored = put_bytes(
+        result.data,
+        project_id=project_id,
+        kind="vo",
+        filename=f"{safe_name(voice)}_{safe_name(text, 24)}.{result.extension}",
+        content_type=result.content_type or f"audio/{result.extension}",
+    )
+    extra = {
+        "voice": body["voice_setting"]["voice_id"],
+        "audio_url": stored.url,
+        "task_id": result.task_id,
+        "credits": result.credits,
+        "source_url": result.urls[0],
+    }
+    if ref_audio or ref_text:
+        extra["ignored_ref_audio"] = bool(ref_audio)
+        extra["note"] = "reAPI speech-2.8 does not clone from ref_audio; set REAPI_TTS_VOICE_MAP"
+    return AudioResult(stored.key, "reapi", model, text, extra=extra)
 
 
 class TtsClient:
@@ -53,6 +138,19 @@ class TtsClient:
         api_key = profile_api_key("tts", self.provider, self.settings)
         if self.provider == "comfy_tts":
             raise RuntimeError("comfy_tts requires a Comfy workflow; use qwen3_tts on vLLM-Omni.")
+        if self.provider == "reapi":
+            return _reapi_tts(
+                text=text,
+                model=model,
+                api_key=api_key,
+                voice=voice,
+                response_format=response_format,
+                instructions=instructions,
+                project_id=project_id,
+                settings=self.settings,
+                ref_audio=ref_audio,
+                ref_text=ref_text,
+            )
 
         body = {
             "model": model,

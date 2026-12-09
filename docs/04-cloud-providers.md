@@ -2,7 +2,43 @@
 
 **Service layer.** Hybrid/cloud workflow jobs use these when `MOCK_PROVIDERS=false`. Product: [08-workflow.md](08-workflow.md).
 
-Cloud slots also use HTTP. LLM chat is OpenAI-compatible. Image and video APIs differ per vendor.
+Cloud slots also use HTTP. LLM chat is OpenAI-compatible. Image, video, and TTS on cloud mode go through reAPI, which is async: submit a task, then poll `GET /v1/tasks/{id}`.
+
+## reAPI (default cloud image, video, and TTS)
+
+One Bearer key and one credit balance. `$1 = 1,000 credits`. Failed media tasks are refunded. A retried POST is a new charge — reAPI does not dedupe `Idempotency-Key`.
+
+```env
+DEFAULT_MODE=cloud
+REAPI_API_KEY=sk-...
+# REAPI_KEY=sk-...          # used only when REAPI_API_KEY is unset
+REAPI_BASE_URL=https://api.reapi.ai/v1
+IMAGE_MODEL=gpt-image-2.5-flare
+VIDEO_MODEL=doubao-seedance-2.0-fast-face
+TTS_MODEL=speech-2.8-turbo
+```
+
+| Slot | Endpoint | Default wire id |
+|------|----------|-----------------|
+| image | `POST /v1/images/generations` | `gpt-image-2.5-flare` |
+| video | `POST /v1/videos/generations` | `doubao-seedance-2.0-fast-face` |
+| TTS | `POST /v1/audio/generations` | `speech-2.8-turbo` |
+
+Page slugs are not wire ids. `gpt-image-2.5` is not a model id; Flare is `gpt-image-2.5-flare`. Seedance Fast is `doubao-seedance-2.0-fast-face`, not `seedance-2.0-fast`. Swap ids with `IMAGE_MODEL` / `VIDEO_MODEL` / `TTS_MODEL`. The client shapes the body by family:
+
+- `gpt-image-*` — `size` (`1024x1024` or custom `WxH`), optional `REAPI_IMAGE_QUALITY`, references in `image_urls`
+- `nano-banana-*` — `aspect_ratio` + `resolution` (`REAPI_IMAGE_RESOLUTION`, default `1k`)
+- `flux-*` — `aspect_ratio` + `resolution` (`1K`/`2K`), references in `input_urls`
+- `*seedream*` — `size`, references in `image`
+- Seedance — `resolution` lowercase, `duration` clamped to 4–30, aspect ratio in `size`, `generate_audio`
+- Wan — `resolution` uppercase (`480P`), `duration` 2–30, `content_filter: true`. Omitting resolution at the API bills 1080P, so the client always sends one.
+- `speech-2.8-*` — `voice_setting.voice_id`. Speaker names use `REAPI_TTS_VOICE`, or `REAPI_TTS_VOICE_MAP` as JSON. A value that already looks like `English_Trustworthy_Man` is sent as-is. `ref_audio` is not a clone on this model.
+
+Reference images must be public HTTP(S) URLs. Local storage cannot publish one, so clips fall back to text-to-video. Set `STORAGE_BACKEND=s3` and `S3_PUBLIC_BASE_URL` to send stored stills.
+
+Outputs are downloaded into the project store. CDN links expire. Polling is synchronous inside the job (image timeout 300s, video 900s, audio 300s, every `REAPI_POLL_INTERVAL` seconds). With BullMQ, `QUEUE_ATTEMPTS` resubmits a failed job and can charge again — use `QUEUE_BACKEND=inline` or `QUEUE_ATTEMPTS=1`.
+
+Smoke notebook: `backend/notebooks/reapi-model-test.ipynb`. Docs: https://reapi.ai/docs
 
 ## OpenRouter (default cloud LLM + opt-in Seedance backend)
 
@@ -13,9 +49,9 @@ OPENROUTER_BASE_URL=https://openrouter.ai/api/v1
 LLM_MODEL=anthropic/claude-sonnet-4.6
 ```
 
-Hybrid **video** does not use this key. Cloud video defaults to Google AI Studio. Seedance via OpenRouter is opt-in (`VIDEO_PROVIDER=seedance_2.5`, `SEEDANCE_BACKEND=openrouter`).
+Hybrid **video** does not use this key. Cloud video defaults to reAPI. Seedance via OpenRouter is opt-in (`VIDEO_PROVIDER=seedance_2.5`, `SEEDANCE_BACKEND=openrouter`).
 
-## Google AI Studio (default **cloud** image and video)
+## Google AI Studio (opt-in cloud image and video)
 
 Hong Kong OpenRouter accounts are blocked from image/video models. Cloud mode uses the Gemini Developer API (`google-genai`), the path verified in `backend/notebooks/google-ai-studio-gemini-test.ipynb`. Hybrid stills and clips stay local.
 
@@ -113,9 +149,10 @@ LLM_MODEL=your-cheap-openrouter-id
 Need online stills or clips on a hybrid project:
 
 ```env
-IMAGE_PROVIDER=nano_banana_2
-VIDEO_PROVIDER=gemini_omni
-GEMINI_API_KEY=...
+IMAGE_PROVIDER=reapi
+VIDEO_PROVIDER=reapi
+TTS_PROFILE=reapi
+REAPI_API_KEY=...
 ```
 
 OpenRouter Seedance instead:
@@ -138,8 +175,15 @@ OPENAI_API_KEY=...
 DEFAULT_MODE=cloud
 MOCK_PROVIDERS=false
 OPENROUTER_API_KEY=...          # LLM
-GEMINI_API_KEY=...              # image + video
-OPENAI_API_KEY=...              # TTS (openai_speech); or TTS_PROFILE=none
+REAPI_API_KEY=...               # image + video + TTS
+```
+
+Google stills/clips instead of reAPI:
+
+```env
+IMAGE_PROVIDER=nano_banana_2
+VIDEO_PROVIDER=gemini_omni
+GEMINI_API_KEY=...
 ```
 
 ## Outputs

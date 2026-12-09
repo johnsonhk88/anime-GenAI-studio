@@ -50,6 +50,27 @@ def normalize_key(key: str) -> str:
     return "/".join(parts)
 
 
+def public_url(key: str | None) -> str:
+    """Public HTTP(S) URL for a stored object, or "" when this install cannot publish one.
+
+    reAPI accepts only public URLs. Local storage has no public host, so reference
+    stills stay text-only unless STORAGE_BACKEND=s3 and S3_PUBLIC_BASE_URL is set.
+    """
+    if not key:
+        return ""
+    value = str(key).strip()
+    if value.startswith(("http://", "https://")):
+        return value
+    settings = get_settings()
+    base = (settings.s3_public_base_url or "").strip()
+    if settings.storage_backend != "s3" or not base:
+        return ""
+    try:
+        return base.rstrip("/") + "/" + normalize_key(value)
+    except StorageError:
+        return ""
+
+
 def media_url(key: str | None) -> str:
     if not key:
         return ""

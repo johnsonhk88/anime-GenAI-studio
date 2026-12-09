@@ -3,7 +3,8 @@ from io import BytesIO
 from app.services.storage.keys import artifact_key
 from app.services.storage.local import LocalStore
 from app.services.storage.s3 import S3Store
-from app.services.storage.store import StorageError, media_url, normalize_key
+from app.core.config import reset_settings
+from app.services.storage.store import StorageError, media_url, normalize_key, public_url
 
 
 class _FakeS3:
@@ -50,6 +51,20 @@ class TestKeys:
         assert media_url("projects/a/vo/x.wav") == "/api/media/projects/a/vo/x.wav"
         assert media_url("/api/media/already") == "/api/media/already"
         assert media_url("") == ""
+
+    def test_public_url_passthrough_and_local_gap(self):
+        reset_settings()
+        assert public_url("https://cdn.example/a.png") == "https://cdn.example/a.png"
+        assert public_url("projects/p/still/a.png") == ""
+
+    def test_public_url_uses_s3_base(self, monkeypatch):
+        monkeypatch.setenv("STORAGE_BACKEND", "s3")
+        monkeypatch.setenv("S3_PUBLIC_BASE_URL", "https://cdn.example/bucket/")
+        monkeypatch.setenv("S3_ACCESS_KEY", "k")
+        monkeypatch.setenv("S3_SECRET_KEY", "s")
+        monkeypatch.setenv("MOCK_PROVIDERS", "true")
+        reset_settings()
+        assert public_url("projects/p/still/a.png") == "https://cdn.example/bucket/projects/p/still/a.png"
 
 
 class TestLocalStore:

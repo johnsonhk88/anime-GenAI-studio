@@ -33,11 +33,11 @@ MODE_CONFIGS: dict[ExecutionMode, dict[str, str]] = {
     },
     ExecutionMode.CLOUD: {
         "llm": "openrouter",
-        "image": "nano_banana_2",
-        "video": "gemini_omni",
-        "tts": "openai_speech",
+        "image": "reapi",
+        "video": "reapi",
+        "tts": "reapi",
     },
-    # Cheap online LLM + local pixels. Cloud image/video (Google AI Studio) stays on mode=cloud.
+    # Cheap online LLM + local pixels. Paid cloud image/video/TTS (reAPI) stays on mode=cloud.
     ExecutionMode.HYBRID: {
         "llm": "openrouter",
         "image": "vllm_omni",

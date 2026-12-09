@@ -8,11 +8,13 @@ from urllib.parse import urlparse
 
 import httpx
 
-from app.core.config import get_settings, profile_api_key, profile_base_url, profile_model
+from app.core.config import Settings, get_settings, profile_api_key, profile_base_url, profile_model
 from app.core.profiles import VIDEO_PROFILES, require_profile
-from app.services.artifacts import output_path, safe_name, write_bytes
+from app.services.artifacts import output_path, put_bytes, safe_name, write_bytes
 from app.services.http import join_url, request
 from app.services.mode_factory import resolve_slots
+from app.services.reapi.client import ReapiClient
+from app.services.reapi.params import clamp_duration, http_urls, named_resolution, video_family
 
 
 @dataclass
@@ -172,6 +174,147 @@ def _seedance_direct(
     )
 
 
+def reapi_video_body(
+    *,
+    model: str,
+    prompt: str,
+    duration: float,
+    resolution: str,
+    aspect_ratio: str,
+    generate_audio: bool,
+    image_urls: Optional[list[str]] = None,
+    resolution_override: Optional[str] = None,
+) -> tuple[dict, list[str], dict]:
+    """Build a POST /videos/generations body. Returns (body, ignored refs, notes)."""
+    family = video_family(model)
+    chosen = resolution_override or resolution or "720p"
+    refs, ignored = http_urls(image_urls)
+    ratio = aspect_ratio or "16:9"
+    notes: dict = {}
+    body: dict = {"model": model, "prompt": prompt}
+    if family == "seedance":
+        sent = clamp_duration(duration, 4, 30)
+        body.update(
+            {
+                "resolution": named_resolution(chosen, case="lower"),
+                "duration": sent,
+                "size": ratio,
+                "generate_audio": bool(generate_audio),
+            }
+        )
+    elif family == "wan":
+        sent = clamp_duration(duration, 2, 30)
+        body.update(
+            {
+                "resolution": named_resolution(chosen, case="upper"),
+                "duration": sent,
+                "size": ratio,
+                "audio": bool(generate_audio),
+                "content_filter": True,
+            }
+        )
+    elif family == "omni":
+        sent = clamp_duration(duration, 1, 30)
+        body.update(
+            {
+                "resolution": named_resolution(chosen, case="lower"),
+                "duration": sent,
+                "aspect_ratio": ratio,
+            }
+        )
+    else:
+        sent = clamp_duration(duration, 1, 30)
+        body.update(
+            {
+                "resolution": named_resolution(chosen, case="lower"),
+                "duration": sent,
+                "size": ratio,
+            }
+        )
+    if refs:
+        body["image_urls"] = refs
+    try:
+        requested = int(float(duration) + 0.5)
+    except (TypeError, ValueError):
+        requested = sent
+    if sent != requested:
+        notes["duration_sent"] = sent
+    return body, ignored, notes
+
+
+def _materialize_refs(values: Optional[list[str]]) -> list[str]:
+    from app.services.storage.store import public_url
+
+    materialized = []
+    for item in values or []:
+        public = public_url(item) if item else ""
+        materialized.append(public or str(item or ""))
+    return materialized
+
+
+def _reapi_video(
+    *,
+    api_key: Optional[str],
+    model: str,
+    prompt: str,
+    duration: float,
+    resolution: str,
+    aspect_ratio: str,
+    generate_audio: bool,
+    image_urls: list[str],
+    project_id: str,
+    settings: Settings,
+) -> VideoResult:
+    if not api_key:
+        raise RuntimeError("REAPI_API_KEY or REAPI_KEY is required for reapi")
+    body, ignored, notes = reapi_video_body(
+        model=model,
+        prompt=prompt,
+        duration=duration,
+        resolution=resolution,
+        aspect_ratio=aspect_ratio,
+        generate_audio=generate_audio,
+        image_urls=_materialize_refs(image_urls),
+        resolution_override=settings.reapi_video_resolution,
+    )
+    result = ReapiClient(
+        profile_base_url("video", "reapi", settings),
+        api_key,
+        poll_interval=settings.reapi_poll_interval,
+    ).run(
+        "videos/generations",
+        body,
+        kind="video",
+        timeout=settings.reapi_video_timeout,
+    )
+    stored = put_bytes(
+        result.data,
+        project_id=project_id,
+        kind="panel_clip",
+        filename=f"{safe_name(prompt)}_reapi.{result.extension}",
+        content_type=result.content_type or "video/mp4",
+    )
+    extra = {
+        "task_id": result.task_id,
+        "credits": result.credits,
+        "source_url": result.urls[0],
+        "aspect_ratio": aspect_ratio,
+        "duration_sent": body.get("duration"),
+        **notes,
+    }
+    if ignored:
+        extra["ignored_image_urls"] = ignored
+        extra["note"] = "reAPI only accepts public HTTP(S) reference URLs; set S3_PUBLIC_BASE_URL to use stored stills"
+    return VideoResult(
+        clip_path=stored.key,
+        provider="reapi",
+        model=model,
+        duration=float(body.get("duration") or duration),
+        resolution=str(body.get("resolution") or resolution),
+        extra=extra,
+    )
+
+
 def _gemini_omni(
     *,
     api_key: Optional[str],
@@ -246,9 +389,23 @@ class VideoClient:
         aspect_ratio: str = "16:9",
         generate_audio: bool = True,
         image_urls: Optional[list[str]] = None,
+        project_id: str = "shared",
     ) -> VideoResult:
         require_profile(VIDEO_PROFILES, self.provider, "video")
         image_urls = image_urls or []
+        if self.provider == "reapi":
+            return _reapi_video(
+                api_key=profile_api_key("video", self.provider, self.settings),
+                model=profile_model("video", self.provider, self.settings),
+                prompt=prompt,
+                duration=duration,
+                resolution=resolution,
+                aspect_ratio=aspect_ratio,
+                generate_audio=generate_audio,
+                image_urls=image_urls,
+                project_id=project_id,
+                settings=self.settings,
+            )
         if self.provider == "seedance_2.5":
             model = profile_model("video", self.provider, self.settings)
             api_key = profile_api_key("video", self.provider, self.settings)
@@ -295,7 +452,7 @@ class VideoClient:
         if self.provider == "veo":
             raise RuntimeError(
                 "Video provider 'veo' is not implemented. "
-                "Use VIDEO_PROVIDER=gemini_omni for Google AI Studio video."
+                "Use VIDEO_PROVIDER=reapi for reAPI, or gemini_omni for Google AI Studio video."
             )
         raise RuntimeError(f"Unsupported video provider: {self.provider}")
 

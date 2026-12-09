@@ -28,9 +28,9 @@ class TestResolveSlots:
         slots = resolve_slots("cloud")
         assert slots.to_dict() == {
             "llm": "openrouter",
-            "image": "nano_banana_2",
-            "video": "gemini_omni",
-            "tts": "openai_speech",
+            "image": "reapi",
+            "video": "reapi",
+            "tts": "reapi",
         }
 
     def test_hybrid_mode(self):
@@ -51,7 +51,7 @@ class TestResolveSlots:
             "llm": "openrouter",
             "image": "gpt_image_2",
             "video": "seedance_2.5",
-            "tts": "openai_speech",
+            "tts": "reapi",
         }
 
     def test_hybrid_is_default_for_unknown(self):
@@ -75,21 +75,21 @@ class TestProviderGetters:
 
     @pytest.mark.parametrize(
         "mode,expected",
-        [("local", "vllm_omni"), ("cloud", "nano_banana_2"), ("hybrid", "vllm_omni")],
+        [("local", "vllm_omni"), ("cloud", "reapi"), ("hybrid", "vllm_omni")],
     )
     def test_image_provider(self, mode, expected):
         assert get_image_gen_provider(mode) == expected
 
     @pytest.mark.parametrize(
         "mode,expected",
-        [("local", "minimax_h3"), ("cloud", "gemini_omni"), ("hybrid", "minimax_h3")],
+        [("local", "minimax_h3"), ("cloud", "reapi"), ("hybrid", "minimax_h3")],
     )
     def test_video_provider(self, mode, expected):
         assert get_video_gen_provider(mode) == expected
 
     @pytest.mark.parametrize(
         "mode,expected",
-        [("local", "qwen3_tts"), ("cloud", "openai_speech"), ("hybrid", "qwen3_tts")],
+        [("local", "qwen3_tts"), ("cloud", "reapi"), ("hybrid", "qwen3_tts")],
     )
     def test_tts_provider(self, mode, expected):
         assert get_tts_provider(mode) == expected

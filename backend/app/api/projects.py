@@ -22,7 +22,7 @@ router = APIRouter(prefix="/api")
 
 class ProjectCreate(BaseModel):
     title: str = "Untitled short"
-    mode: str = "hybrid"
+    mode: str = ""
     brief: str = ""
 
 
@@ -53,7 +53,8 @@ def _conversation(db: Session, project: Project) -> Conversation:
 
 @router.post("/projects")
 def create_project(body: ProjectCreate, db: Session = Depends(get_db)):
-    project = Project(title=body.title, mode=body.mode, brief=body.brief)
+    mode = (body.mode or "").strip() or get_settings().default_mode
+    project = Project(title=body.title, mode=mode, brief=body.brief)
     db.add(project)
     db.flush()
     db.add(Conversation(project_id=project.id))

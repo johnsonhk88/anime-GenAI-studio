@@ -139,6 +139,15 @@ IMAGE_PROFILES: dict[str, EngineProfile] = {
         local=True,
         notes="ComfyUI HTTP /prompt queue.",
     ),
+    "reapi": EngineProfile(
+        id="reapi",
+        kind="image",
+        default_base_url="https://api.reapi.ai/v1",
+        default_model="gpt-image-2.5-flare",
+        api_key_env="REAPI_API_KEY",
+        local=False,
+        notes="Default cloud image. Async POST /images/generations. Set IMAGE_MODEL to swap wire ids.",
+    ),
     "gpt_image_2": EngineProfile(
         id="gpt_image_2",
         kind="image",
@@ -155,11 +164,20 @@ IMAGE_PROFILES: dict[str, EngineProfile] = {
         default_model="gemini-3.1-flash-lite-image",
         api_key_env="GOOGLE_API_KEY",
         local=False,
-        notes="Default cloud image. Google AI Studio Gemini image (GEMINI_API_KEY or GOOGLE_API_KEY).",
+        notes="Opt-in cloud image. Google AI Studio Gemini image (GEMINI_API_KEY or GOOGLE_API_KEY).",
     ),
 }
 
 VIDEO_PROFILES: dict[str, EngineProfile] = {
+    "reapi": EngineProfile(
+        id="reapi",
+        kind="video",
+        default_base_url="https://api.reapi.ai/v1",
+        default_model="doubao-seedance-2.0-fast-face",
+        api_key_env="REAPI_API_KEY",
+        local=False,
+        notes="Default cloud video. Async POST /videos/generations. Set VIDEO_MODEL to swap wire ids.",
+    ),
     "seedance_2.5": EngineProfile(
         id="seedance_2.5",
         kind="video",
@@ -194,7 +212,7 @@ VIDEO_PROFILES: dict[str, EngineProfile] = {
         default_model="gemini-omni-flash-preview",
         api_key_env="GOOGLE_API_KEY",
         local=False,
-        notes="Default cloud video. Gemini Omni via Interactions API (GEMINI_API_KEY or GOOGLE_API_KEY).",
+        notes="Opt-in cloud video. Gemini Omni via Interactions API (GEMINI_API_KEY or GOOGLE_API_KEY).",
     ),
     "veo": EngineProfile(
         id="veo",
@@ -203,7 +221,7 @@ VIDEO_PROFILES: dict[str, EngineProfile] = {
         default_model="veo-3.1",
         api_key_env="GOOGLE_API_KEY",
         local=False,
-        notes="Listed only. Not implemented — use gemini_omni for Google AI Studio video.",
+        notes="Listed only. Not implemented — use reapi or gemini_omni.",
     ),
 }
 
@@ -234,6 +252,15 @@ TTS_PROFILES: dict[str, EngineProfile] = {
         api_key_env=None,
         local=True,
         notes="ComfyUI Qwen-TTS (or similar) nodes.",
+    ),
+    "reapi": EngineProfile(
+        id="reapi",
+        kind="tts",
+        default_base_url="https://api.reapi.ai/v1",
+        default_model="speech-2.8-turbo",
+        api_key_env="REAPI_API_KEY",
+        local=False,
+        notes="Default cloud TTS. Async POST /audio/generations (MiniMax Speech 2.8).",
     ),
     "openai_speech": EngineProfile(
         id="openai_speech",

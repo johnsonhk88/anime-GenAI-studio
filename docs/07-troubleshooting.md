@@ -5,10 +5,13 @@
 Boxed `ConfigurationError` for an **active** slot. Workflow chat with `MOCK_PROVIDERS=true` does not need cloud keys.
 
 - Hybrid live → `OPENROUTER_API_KEY` for the **LLM** only; video defaults to local H3
-- Cloud image/video → `GEMINI_API_KEY` or `GOOGLE_API_KEY` (`GEMINI_API_KEY` wins if both are set)
-- Cloud TTS → `OPENAI_API_KEY` unless `TTS_PROFILE=none`
+- Cloud image/video/TTS → `REAPI_API_KEY` or `REAPI_KEY`
+- Opt-in Google image/video → `GEMINI_API_KEY` or `GOOGLE_API_KEY` (`GEMINI_API_KEY` wins if both are set)
+- Opt-in OpenAI TTS → `OPENAI_API_KEY` when `TTS_PROFILE=openai_speech`
 - Opt-in Seedance → `VIDEO_PROVIDER=seedance_2.5` plus `OPENROUTER_API_KEY` (or direct Seedance keys)
 - Opt-in GPT Image 2 → `IMAGE_PROVIDER=gpt_image_2` plus `OPENAI_API_KEY`
+- reAPI reference stills ignored → local storage has no public URL. Set `STORAGE_BACKEND=s3` and `S3_PUBLIC_BASE_URL`, or the clip is text-to-video.
+- BullMQ retries a failed reAPI job as a new charged task. Prefer `QUEUE_BACKEND=inline`, or set `QUEUE_ATTEMPTS=1`.
 - Direct Seedance → `SEEDANCE_BASE_URL` + `SEEDANCE_API_KEY`
 
 The API **still starts** if the Deep Agents coordinator fails; `/generate` then returns 503. Use `/api/projects` / the UI.
@@ -112,4 +115,4 @@ cwd `backend/`, venv has `fastmcp`, `/reload` in OpenCode. Smoke: `list_slots`.
 
 ## Notebooks mention Gemini / Veo
 
-`google-ai-studio-gemini-test.ipynb` is the cloud image/video reference (Gemini image + Gemini Omni). `03_test_gemini.ipynb` is an older probe. Veo is not the product video path — that is `gemini_omni`. Routing is still `/health/slots`.
+`reapi-model-test.ipynb` is the cloud image/video/TTS reference. `google-ai-studio-gemini-test.ipynb` is the opt-in Google path (Gemini image + Gemini Omni). `03_test_gemini.ipynb` is an older probe. Veo is not implemented — use `reapi` or `gemini_omni`. Routing is still `/health/slots`.

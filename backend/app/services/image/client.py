@@ -7,11 +7,21 @@ from urllib.parse import urlparse
 
 import httpx
 
-from app.core.config import get_settings, profile_api_key, profile_base_url, profile_model
+from app.core.config import Settings, get_settings, profile_api_key, profile_base_url, profile_model
 from app.core.profiles import IMAGE_PROFILES, require_profile
 from app.services.artifacts import output_path, put_bytes, safe_name, write_b64, write_bytes
 from app.services.http import join_url, request
 from app.services.mode_factory import resolve_slots
+from app.services.reapi.client import ReapiClient
+from app.services.reapi.params import (
+    FLUX_RATIOS,
+    NANO_RATIOS,
+    flux_resolution,
+    http_urls,
+    image_family,
+    image_resolution_tier,
+    nearest_aspect_ratio,
+)
 
 
 @dataclass
@@ -100,6 +110,105 @@ def _openai_images(
     )
 
 
+def reapi_image_body(
+    *,
+    model: str,
+    prompt: str,
+    size: str,
+    image_url: Optional[str] = None,
+    resolution: str = "1k",
+    quality: Optional[str] = None,
+) -> tuple[dict, list[str]]:
+    """Build a POST /images/generations body. Returns (body, ignored refs)."""
+    family = image_family(model)
+    body: dict = {"model": model, "prompt": prompt}
+    refs, ignored = http_urls([image_url] if image_url else [])
+    if family == "gpt_image":
+        body["size"] = size or "1024x1024"
+        if quality:
+            body["quality"] = quality
+        if refs:
+            body["image_urls"] = refs
+    elif family == "nano":
+        body["aspect_ratio"] = nearest_aspect_ratio(size, NANO_RATIOS)
+        body["resolution"] = image_resolution_tier(resolution, case="lower")
+        if refs:
+            body["image_urls"] = refs
+    elif family == "flux":
+        body["aspect_ratio"] = nearest_aspect_ratio(size, FLUX_RATIOS)
+        body["resolution"] = flux_resolution(resolution)
+        if refs:
+            body["input_urls"] = refs
+    elif family == "seedream":
+        body["size"] = size or "2K"
+        if len(refs) == 1:
+            body["image"] = refs[0]
+        elif refs:
+            body["image"] = refs
+    else:
+        if size:
+            body["size"] = size
+        if refs:
+            body["image_urls"] = refs
+    return body, ignored
+
+
+def _public_or_original(value: Optional[str]) -> Optional[str]:
+    if not value:
+        return None
+    from app.services.storage.store import public_url
+
+    return public_url(value) or value
+
+
+def _reapi_image(
+    *,
+    prompt: str,
+    model: str,
+    api_key: Optional[str],
+    size: str,
+    image_url: Optional[str],
+    project_id: str,
+    settings: Settings,
+) -> ImageResult:
+    if not api_key:
+        raise RuntimeError("REAPI_API_KEY or REAPI_KEY is required for reapi")
+    body, ignored = reapi_image_body(
+        model=model,
+        prompt=prompt,
+        size=size,
+        image_url=_public_or_original(image_url),
+        resolution=settings.reapi_image_resolution,
+        quality=settings.reapi_image_quality,
+    )
+    result = ReapiClient(
+        profile_base_url("image", "reapi", settings),
+        api_key,
+        poll_interval=settings.reapi_poll_interval,
+    ).run(
+        "images/generations",
+        body,
+        kind="image",
+        timeout=settings.reapi_image_timeout,
+    )
+    stored = put_bytes(
+        result.data,
+        project_id=project_id,
+        kind="still",
+        filename=f"{safe_name(prompt)}_reapi.{result.extension}",
+        content_type=result.content_type or f"image/{result.extension}",
+    )
+    extra = {
+        "task_id": result.task_id,
+        "credits": result.credits,
+        "source_url": result.urls[0],
+    }
+    if ignored:
+        extra["ignored_image_url"] = ignored[0]
+        extra["note"] = "reAPI only accepts public HTTP(S) reference URLs"
+    return ImageResult(stored.key, "reapi", model, prompt, size, extra=extra)
+
+
 def _nano_banana(prompt: str, model: str, api_key: Optional[str], size: str, project_id: str = "shared") -> ImageResult:
     if not api_key:
         raise RuntimeError("GEMINI_API_KEY or GOOGLE_API_KEY is required for nano_banana_2")
@@ -123,7 +232,7 @@ def _comfy_image(base_url: str, prompt: str, size: str) -> ImageResult:
     if not workflow_path.exists():
         raise RuntimeError(
             "ComfyUI image generation needs backend/workflows/txt2img.json. "
-            "Set IMAGE_PROVIDER=vllm_omni, nano_banana_2, or gpt_image_2, or add a Comfy workflow."
+            "Set IMAGE_PROVIDER=vllm_omni, reapi, nano_banana_2, or gpt_image_2, or add a Comfy workflow."
         )
     import json
 
@@ -164,6 +273,16 @@ class ImageClient:
         base_url = profile_base_url("image", self.provider, self.settings)
         api_key = profile_api_key("image", self.provider, self.settings)
 
+        if self.provider == "reapi":
+            return _reapi_image(
+                prompt=prompt,
+                model=model,
+                api_key=api_key,
+                size=size,
+                image_url=image_url,
+                project_id=project_id,
+                settings=self.settings,
+            )
         if self.provider in ("vllm_omni", "sglang_diffusion"):
             return _openai_images(
                 base_url=base_url,

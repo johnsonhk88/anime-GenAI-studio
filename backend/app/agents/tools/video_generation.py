@@ -52,7 +52,8 @@ def generate_video_clip(
             prompt,
             mode=mode,
             duration=float(duration or 8),
-            image_urls=[p for p in reference_images if str(p).startswith("http")],
+            image_urls=list(reference_images or []),
+            project_id=project_id,
         )
         data = result.to_dict()
         data["shot_description"] = description

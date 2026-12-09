@@ -43,6 +43,19 @@ def isolate_settings(monkeypatch, tmp_path):
         "OPENAI_API_KEY",
         "GOOGLE_API_KEY",
         "GEMINI_API_KEY",
+        "REAPI_API_KEY",
+        "REAPI_KEY",
+        "REAPI_BASE_URL",
+        "REAPI_POLL_INTERVAL",
+        "REAPI_IMAGE_TIMEOUT",
+        "REAPI_VIDEO_TIMEOUT",
+        "REAPI_AUDIO_TIMEOUT",
+        "REAPI_TTS_VOICE",
+        "REAPI_TTS_VOICE_MAP",
+        "REAPI_IMAGE_RESOLUTION",
+        "REAPI_IMAGE_QUALITY",
+        "REAPI_VIDEO_RESOLUTION",
+        "S3_PUBLIC_BASE_URL",
     ):
         monkeypatch.delenv(key, raising=False)
     reset_settings()

@@ -2,6 +2,16 @@
 
 
 class TestWorkflowApi:
+    def test_create_uses_default_mode_when_omitted(self, test_client, monkeypatch):
+        from app.core.config import reset_settings
+
+        monkeypatch.setenv("DEFAULT_MODE", "cloud")
+        reset_settings()
+        created = test_client.post("/api/projects", json={"title": "Cloud short"}).json()
+        assert created["mode"] == "cloud"
+        explicit = test_client.post("/api/projects", json={"title": "Local short", "mode": "local"}).json()
+        assert explicit["mode"] == "local"
+
     def test_create_and_list_project(self, test_client):
         created = test_client.post("/api/projects", json={"title": "Temple short"}).json()
         assert created["title"] == "Temple short"

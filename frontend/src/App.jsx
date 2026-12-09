@@ -62,7 +62,7 @@ export default function App() {
     setBusy(true);
     setError("");
     try {
-      const created = await api.createProject({ title: "New short", mode: "hybrid" });
+      const created = await api.createProject({ title: "New short" });
       await refreshList();
       setProject(created);
       setSelectedId("");
