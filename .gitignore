@@ -37,6 +37,7 @@ mlrun/*
 # Virtual Environments
 # ----------------------
 .venv
+.env_bak
 venv/
 venv-backend-test/
 ENV/

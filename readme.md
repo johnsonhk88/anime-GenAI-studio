@@ -4,7 +4,7 @@ Brief a live-action short in **Director chat**, lock **characters / scenes / obj
 
 > **Repo**: https://github.com/johnsonhk88/anime-GenAI-studio
 
-**Status**: anime-GenAI-studio is usable with mocks (brief → bible → stills/clips placeholders → VO WAV → BGM silence → mix plan). GPU/cloud engines are adapters. Keep `MOCK_PROVIDERS=true` until keys and local engines are wired.
+**Status**: anime-GenAI-studio is usable with mocks (brief → bible → stills/clips placeholders → VO WAV → BGM silence → mix plan). GPU/cloud engines are adapters. Two switches decide what runs: `MOCK_PROVIDERS=true` (dry run, no keys or GPUs) and `DEFAULT_MODE` (`local` / `cloud` / `hybrid`). `backend/.env.example` ships **live** (`MOCK_PROVIDERS=false`); for the first no-key run set it to `true` — see [Configuration](#configuration-env).
 
 ---
 
@@ -57,13 +57,15 @@ cd backend
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env
-# MOCK_PROVIDERS=true
-# DB_* already match compose Postgres
+# Edit .env before boot. First run without keys/GPUs: MOCK_PROVIDERS=true
+# Live engines: pick a recipe under Configuration below.
 alembic upgrade head          # also runs on uvicorn boot
 uvicorn app.main:app --reload --port 8000
 ```
 
 http://localhost:8000/docs · http://localhost:8000/health
+
+`.env` is read from the process working directory, so start uvicorn from `backend/`. A bare copy of `.env.example` is **live hybrid**: it needs `OPENROUTER_API_KEY` at boot (startup exits with a boxed "Missing API Key" error) and stills/clips/VO need the local engines in recipe B. Boot success does not mean the local engines are reachable.
 
 **Terminal 2 — UI:**
 
@@ -89,18 +91,120 @@ Tests: `cd backend && pytest tests/ -v`
 
 ---
 
-## Config cheatsheet
+## Configuration: `.env`
 
-No `DATABASE_URL` or `REDIS_URL`. Copy [`backend/.env.example`](backend/.env.example).
+One template: [`backend/.env.example`](backend/.env.example) → copy to `backend/.env`. Two independent switches:
+
+| Switch | Values | Meaning |
+|--------|--------|---------|
+| `MOCK_PROVIDERS` | `true` / `false` | `true` = dry run (no provider HTTP; structured placeholder stills/clips/VO/BGM). `false` = call real engines. |
+| `DEFAULT_MODE` | `local` / `cloud` / `hybrid` | Engine bundle for **new** projects. Unknown values fall back to `hybrid`. |
+
+Only the keys for **active** slots are validated at boot. A missing key stops uvicorn with a boxed `Missing API Key` error — that is configuration, not a crash.
+
+### Pick your situation
+
+| Situation | `MOCK_PROVIDERS` | `DEFAULT_MODE` | Keys to add | Must be running |
+|-----------|------------------|----------------|-------------|-----------------|
+| Studio demo, no keys / no GPU | `true` | `hybrid` (any) | none | Postgres |
+| Real chat + local stills/clips/VO | `false` | `hybrid` | `OPENROUTER_API_KEY` | Postgres, vLLM-Omni `:8091`, ComfyUI `:8188` |
+| Fully offline | `false` | `local` | none | Postgres, LM Studio `:1234`, vLLM-Omni `:8091`, ComfyUI `:8188` |
+| Paid cloud end-to-end | `false` | `cloud` | `OPENROUTER_API_KEY` + `REAPI_API_KEY` | Postgres |
+| Cheap LLM + paid stills, local clips | `false` | `hybrid` + `IMAGE_PROVIDER=reapi` | `OPENROUTER_API_KEY` + `REAPI_API_KEY` | Postgres, vLLM-Omni `:8091`, ComfyUI `:8188` |
+
+Mode defaults:
+
+| Mode | LLM | Image | Video | TTS |
+|------|-----|-------|-------|-----|
+| **local** | LM Studio (`:1234`) | vLLM-Omni Qwen-Image (`:8091`) | MiniMax H3 (ComfyUI `:8188`) | Qwen3-TTS (`:8091`) |
+| **cloud** | OpenRouter | reAPI (GPT Image 2.5 Flare) | reAPI (Seedance 2.0 Fast) | reAPI (Speech 2.8 Turbo) |
+| **hybrid** (default) | OpenRouter (cheap LLM) | vLLM-Omni Qwen-Image | MiniMax H3 (local video) | Qwen3-TTS |
+
+**Why hybrid:** token APIs are cheap, clip APIs are not. Hybrid keeps chat/prompts in the cloud and renders pixels locally. Use `cloud` when you want reAPI stills/clips/VO and will pay for them. See [docs/02-modes-and-slots.md](docs/02-modes-and-slots.md).
+
+### How a run picks engines
+
+1. Each project stores its `mode` when created; new projects use `DEFAULT_MODE`. The UI has no mode picker — set it in `.env` or pass `"mode"` to `POST /api/projects`.
+2. Env overrides beat the mode for every project: `LLM_PROFILE`, `IMAGE_PROVIDER`, `VIDEO_PROVIDER`, `TTS_PROFILE`. Empty = mode default.
+3. `TTS_ENABLED=false` is the same as `TTS_PROFILE=none`.
+
+### Which key enables what
+
+| Key | Enables | When you need it |
+|-----|---------|------------------|
+| `OPENROUTER_API_KEY` | `openrouter` LLM; Seedance via OpenRouter | `hybrid` / `cloud` boot |
+| `REAPI_API_KEY` (alias `REAPI_KEY`) | reAPI image + video + TTS | `DEFAULT_MODE=cloud`, or a slot override to `reapi` |
+| `GEMINI_API_KEY` / `GOOGLE_API_KEY` | Google AI Studio image (`nano_banana_2`) + video (`gemini_omni`) | slot override; `GEMINI_API_KEY` wins |
+| `OPENAI_API_KEY` | `gpt_image_2` + `openai_speech` | slot override |
+| `XAI_API_KEY` | `grok` LLM | `LLM_PROFILE=grok` |
+| `OPENCODE_API_KEY` | `opencode_go` LLM | `LLM_PROFILE=opencode_go` |
+| `GITHUB_TOKEN` | `github_copilot` LLM | `LLM_PROFILE=github_copilot` |
+| `STRATA_API_KEY` | `strata` LLM | `LLM_PROFILE=strata` |
+| *none* | `lmstudio`, `vllm`, `vllm_omni`, `sglang`, `ollama`, `comfyui`, `minimax_h3`, `ltx_2.5`, `qwen3_tts`, `cosyvoice3` | `local` mode or local overrides |
+
+`SEEDANCE_BACKEND=direct` is the exception: it needs `SEEDANCE_BASE_URL` + `SEEDANCE_API_KEY` instead of the OpenRouter key.
+
+### Recipes
+
+**A — No keys, no GPU (start here):**
+
+```env
+DEFAULT_MODE=hybrid
+MOCK_PROVIDERS=true
+# DB_* defaults already match compose Postgres
+```
+
+**B — Hybrid live: cheap OpenRouter LLM + local vLLM-Omni / ComfyUI:**
+
+```env
+DEFAULT_MODE=hybrid
+MOCK_PROVIDERS=false
+OPENROUTER_API_KEY=sk-or-...
+# defaults: llm=openrouter, image=vllm_omni (:8091), video=minimax_h3 (ComfyUI :8188), tts=qwen3_tts (:8091)
+# start vLLM-Omni and ComfyUI first, or stills/clips/VO jobs fail
+```
+
+**C — Fully cloud (paid):**
+
+```env
+DEFAULT_MODE=cloud
+MOCK_PROVIDERS=false
+OPENROUTER_API_KEY=sk-or-...
+REAPI_API_KEY=sk-...
+```
+
+**D — Common swaps (add to B or C):**
+
+```env
+# Google AI Studio instead of reAPI / Omni
+IMAGE_PROVIDER=nano_banana_2
+VIDEO_PROVIDER=gemini_omni
+GEMINI_API_KEY=...
+
+# Seedance 2.5 clips through OpenRouter
+VIDEO_PROVIDER=seedance_2.5
+SEEDANCE_BACKEND=openrouter
+
+# Reference-image stills (identity from an uploaded still)
+IMAGE_PROVIDER=gpt_image_2
+OPENAI_API_KEY=...
+
+# No voice-over
+TTS_PROFILE=none
+```
+
+### Infrastructure (independent of engines)
+
+No `DATABASE_URL` or `REDIS_URL`. Defaults below match `docker-compose.yml`.
 
 | Group | Vars |
 |-------|------|
 | Postgres | `DB_HOST` `DB_PORT` `DB_NAME` `DB_USER` `DB_PASSWORD` `DB_SCHEMA` |
-| Redis | `REDIS_HOST` `REDIS_PORT` `REDIS_DB` `REDIS_PASSWORD` `REDIS_CLUSTER_MODE` `REDIS_TLS_*` |
+| Queue | `QUEUE_BACKEND=inline\|bullmq` · `REDIS_HOST` `REDIS_PORT` `REDIS_DB` `REDIS_USERNAME` `REDIS_PASSWORD` |
 | Storage | `STORAGE_BACKEND=local\|s3` · `S3_ENDPOINT_URL` `S3_BUCKET` `S3_ACCESS_KEY` `S3_SECRET_KEY` |
-| Product | `MOCK_PROVIDERS` `DEFAULT_MODE` `QUEUE_BACKEND` |
+| Product | `MOCK_PROVIDERS` `DEFAULT_MODE` `MAX_PIPELINE_ITERATIONS` |
 
-Postgres versioning: [docs/10-database.md](docs/10-database.md).
+Postgres versioning: [docs/10-database.md](docs/10-database.md). Queue worker: [docs/09-continuous-workflow.md](docs/09-continuous-workflow.md).
 
 MinIO in compose is on **9100** (API) / **9101** (console) so it does not collide with another service on 9000. `STORAGE_BACKEND=local` does not need MinIO.
 
@@ -115,23 +219,11 @@ MinIO in compose is on **9100** (API) / **9101** (console) so it does not collid
 | 5432 | Postgres |
 | 6379 | Redis |
 | 9100 / 9101 | MinIO S3 + console |
-| 1234 | LM Studio |
-| 8091 | vLLM-Omni |
-| 8188 | ComfyUI |
+| 1234 | LM Studio (`local` mode) |
+| 8091 | vLLM-Omni images + TTS (`local`, `hybrid`) |
+| 8188 | ComfyUI video (`local`, `hybrid`) |
 
----
-
-## Service modes (mocks off)
-
-**Hybrid** = inexpensive online LLM + **local video** (reAPI / Gemini Omni / Seedance stay on `cloud` because clip APIs dominate cost).
-
-`LLM_PROFILE` / `IMAGE_PROVIDER` / `VIDEO_PROVIDER` / `TTS_PROFILE` override any cell. [docs/02-modes-and-slots.md](docs/02-modes-and-slots.md)
-
-| Mode | LLM | Image | Video | TTS |
-|------|-----|-------|-------|-----|
-| **local** | LM Studio | vLLM-Omni Qwen-Image | MiniMax H3 | Qwen3-TTS |
-| **cloud** | OpenRouter | reAPI (GPT Image 2.5 Flare) | reAPI (Seedance 2.0 Fast) | reAPI (Speech 2.8 Turbo) |
-| **hybrid** (default) | OpenRouter (cheap LLM) | vLLM-Omni Qwen-Image | MiniMax H3 (local video) | Qwen3-TTS |
+`hybrid` and `local` need `8091` + `8188` running (`local` also `1234`); `cloud` needs no local engine ports.
 
 ---
 
