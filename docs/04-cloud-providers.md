@@ -46,8 +46,10 @@ Smoke notebook: `backend/notebooks/reapi-model-test.ipynb`. Docs: https://reapi.
 LLM_PROFILE=openrouter
 OPENROUTER_API_KEY=sk-or-...
 OPENROUTER_BASE_URL=https://openrouter.ai/api/v1
-LLM_MODEL=anthropic/claude-sonnet-4.6
+LLM_MODEL=deepseek/deepseek-v4.1-flash
 ```
+
+`deepseek/deepseek-v4.1-flash` is the default cloud LLM. Anthropic and OpenAI models can return `403 This model is not available in your region` depending on where the request leaves from; switch `LLM_MODEL` to a model that serves your region instead of proxying around the restriction.
 
 Hybrid **video** does not use this key. Cloud video defaults to reAPI. Seedance via OpenRouter is opt-in (`VIDEO_PROVIDER=seedance_2.5`, `SEEDANCE_BACKEND=openrouter`).
 

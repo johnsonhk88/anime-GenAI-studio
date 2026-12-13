@@ -83,6 +83,9 @@ class TestLlmProfiles:
     def test_openrouter_needs_key(self):
         assert LLM_PROFILES["openrouter"].api_key_env == "OPENROUTER_API_KEY"
 
+    def test_openrouter_default_model(self):
+        assert LLM_PROFILES["openrouter"].default_model == "deepseek/deepseek-v4.1-flash"
+
     def test_grok_needs_key(self):
         assert LLM_PROFILES["grok"].api_key_env == "XAI_API_KEY"
 
