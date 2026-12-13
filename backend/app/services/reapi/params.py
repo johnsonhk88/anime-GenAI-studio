@@ -97,6 +97,52 @@ def nearest_aspect_ratio(size: str, allowed: tuple[str, ...] | None = None) -> s
     return min(choices, key=lambda name: abs(_ratio_value(name) - ratio))
 
 
+def reapi_slot(model: str) -> str:
+    """Which studio slot a reAPI wire id belongs to. Empty if it is not media."""
+    mid = (model or "").strip().lower()
+    if not mid:
+        return ""
+    if mid.startswith(("speech-", "asr-", "audio-", "seed-audio-", "suno-", "mureka-")):
+        return "video" if mid.endswith("-video") or "music-video" in mid else "tts"
+    video_markers = (
+        "-video",
+        "video-",
+        "seedance",
+        "veo",
+        "pixverse",
+        "happyhorse",
+        "happywan",
+        "vidu",
+        "magi-",
+        "wan2.",
+        "wan3.",
+        "kling-",
+        "omni",
+    )
+    image_markers = (
+        "image",
+        "gpt-image",
+        "seedream",
+        "imagen",
+        "nano-banana",
+        "qwen-image",
+        "mai-image",
+        "z-image",
+        "mj-",
+        "midjourney",
+        "flux",
+    )
+    is_video = any(marker in mid for marker in video_markers) or mid.startswith("minimax-h3")
+    is_image = any(marker in mid for marker in image_markers)
+    if is_image and is_video:
+        return "image" if "image" in mid and "video" not in mid else "video"
+    if is_image:
+        return "image"
+    if is_video:
+        return "video"
+    return ""
+
+
 def image_family(model: str) -> str:
     mid = (model or "").lower()
     if mid.startswith("gpt-image"):

@@ -6,6 +6,7 @@ from app.db.models import Job, MusicCue, Panel, Project, VoTake
 from app.services.mode_factory import is_mock
 from app.services.music.client import generate_bgm
 from app.services.storage.store import media_url
+from app.workflow.engine import project_engine
 from app.workflow.serialize import project_payload
 
 KNOWN_JOBS = {
@@ -19,6 +20,39 @@ KNOWN_JOBS = {
     "mix",
 }
 
+_META_KEYS = (
+    "provider",
+    "model",
+    "task_id",
+    "credits",
+    "error",
+    "fallback",
+    "ignored_image_urls",
+    "note",
+    "duration_sent",
+)
+
+
+def _media_meta(payload: dict | None) -> dict:
+    """Keep provider diagnostics when a job result is stored."""
+    if not isinstance(payload, dict):
+        return {}
+    return {key: payload[key] for key in _META_KEYS if payload.get(key) not in (None, "", [], {})}
+
+
+def _fallback_errors(value) -> list[str]:
+    """Find placeholder fallbacks so a job cannot look successful when it is not."""
+    errors: list[str] = []
+    if isinstance(value, dict):
+        if value.get("fallback"):
+            errors.append(str(value.get("error") or f"{value.get('provider', 'provider')} fallback"))
+        for child in value.values():
+            errors.extend(_fallback_errors(child))
+    elif isinstance(value, list):
+        for child in value:
+            errors.extend(_fallback_errors(child))
+    return list(dict.fromkeys(errors))
+
 
 def run_job(db: Session, job: Job) -> Job:
     project = db.get(Project, job.project_id)
@@ -30,28 +64,35 @@ def run_job(db: Session, job: Job) -> Job:
     db.flush()
     try:
         if job.type == "regen_vo_audio":
-            job.result = _regen_vo(project)
+            result = _regen_vo(project)
         elif job.type == "regen_bgm":
-            job.result = _regen_bgm(project)
+            result = _regen_bgm(project)
         elif job.type == "regen_scene_still":
-            job.result = _regen_stills(project.scenes, "scene", project, job.target_id)
+            result = _regen_stills(project.scenes, "scene", project, job.target_id)
         elif job.type == "regen_object_still":
-            job.result = _regen_stills(project.objects, "object", project, job.target_id)
+            result = _regen_stills(project.objects, "object", project, job.target_id)
         elif job.type == "regen_character_still":
-            job.result = _regen_stills(project.characters, "character", project, job.target_id)
+            result = _regen_stills(project.characters, "character", project, job.target_id)
         elif job.type == "regen_panel_still":
-            job.result = _regen_panel_still(project, job.target_id)
+            result = _regen_panel_still(project, job.target_id)
         elif job.type == "regen_panel_clip":
-            job.result = _regen_panel_clip(project, job.target_id)
+            result = _regen_panel_clip(project, job.target_id)
         elif job.type == "mix":
-            job.result = _mix(project)
+            result = _mix(project)
         else:
             raise RuntimeError(f"unknown job type {job.type}")
-        job.status = "done"
-        if job.type == "mix":
-            project.status = "ready"
-        elif project.status == "draft":
-            project.status = "developing"
+
+        job.result = result
+        errors = _fallback_errors(result)
+        if errors:
+            job.status = "failed"
+            job.error = "; ".join(errors)
+        else:
+            job.status = "done"
+            if job.type == "mix":
+                project.status = "ready"
+            elif project.status == "draft":
+                project.status = "developing"
     except Exception as extra:
         job.status = "failed"
         job.error = str(extra)
@@ -82,17 +123,22 @@ def _regen_vo(project: Project) -> dict:
     from app.agents.tools.assembly import synthesize_voiceover
 
     takes = []
-    mode = project.mode or "hybrid"
+    engine = project_engine(project)
     for line in project.vo_lines:
         if not line.text.strip():
             continue
         result = synthesize_voiceover(
-            line.text, voice=line.speaker, mode=mode, project_id=project.id
+            line.text,
+            voice=line.speaker,
+            mode=engine.mode,
+            project_id=project.id,
+            provider=engine.tts.profile,
+            model=engine.tts.model,
         )
         take = VoTake(
             vo_line_id=line.id,
             audio_path=result.get("audio_path") or "",
-            provider=result.get("provider") or "",
+            provider=result.get("provider") or engine.tts.profile,
             voice=line.speaker,
         )
         line.takes.append(take)
@@ -101,7 +147,7 @@ def _regen_vo(project: Project) -> dict:
                 "line_id": line.id,
                 "audio_path": take.audio_path,
                 "audio_url": media_url(take.audio_path),
-                "provider": take.provider,
+                **_media_meta(result),
             }
         )
     return {"takes": takes, "mock": is_mock()}
@@ -123,9 +169,16 @@ def _regen_stills(rows, kind: str, project: Project, target_id: str = "") -> dic
     from app.agents.tools.reference import generate_reference_image
 
     outputs = []
+    engine = project_engine(project)
     for row in _filter(rows, target_id):
         prompt = row.prompt or row.name
-        result = generate_reference_image(prompt, mode=project.mode or "hybrid", project_id=project.id)
+        result = generate_reference_image(
+            prompt,
+            mode=engine.mode,
+            project_id=project.id,
+            provider=engine.image.profile,
+            model=engine.image.model,
+        )
         row.image_path = result.get("image_path") or ""
         outputs.append(
             {
@@ -133,6 +186,7 @@ def _regen_stills(rows, kind: str, project: Project, target_id: str = "") -> dic
                 "kind": kind,
                 "image_path": row.image_path,
                 "image_url": media_url(row.image_path),
+                **_media_meta(result),
             }
         )
     return {"stills": outputs}
@@ -142,16 +196,23 @@ def _regen_panel_still(project: Project, target_id: str = "") -> dict:
     from app.agents.tools.reference import generate_reference_image
 
     outputs = []
-    mode = project.mode or "hybrid"
+    engine = project_engine(project)
     for panel in _panels(project, target_id):
         prompt = panel.prompt or panel.caption or f"shot {panel.order}"
-        result = generate_reference_image(prompt, mode=mode, project_id=project.id)
+        result = generate_reference_image(
+            prompt,
+            mode=engine.mode,
+            project_id=project.id,
+            provider=engine.image.profile,
+            model=engine.image.model,
+        )
         panel.still_path = result.get("image_path") or ""
         outputs.append(
             {
                 "id": panel.id,
                 "still_path": panel.still_path,
                 "still_url": media_url(panel.still_path),
+                **_media_meta(result),
             }
         )
     return {"stills": outputs}
@@ -162,11 +223,17 @@ def _regen_panel_clip(project: Project, target_id: str = "") -> dict:
     from app.agents.tools.video_generation import generate_video_clip
 
     outputs = []
-    mode = project.mode or "hybrid"
+    engine = project_engine(project)
     for panel in _panels(project, target_id):
         prompt = panel.prompt or panel.caption or f"shot {panel.order}"
         if not panel.still_path:
-            still = generate_reference_image(prompt, mode=mode, project_id=project.id)
+            still = generate_reference_image(
+                prompt,
+                mode=engine.mode,
+                project_id=project.id,
+                provider=engine.image.profile,
+                model=engine.image.model,
+            )
             panel.still_path = still.get("image_path") or ""
         if is_mock():
             panel.clip_path = panel.still_path
@@ -181,8 +248,10 @@ def _regen_panel_clip(project: Project, target_id: str = "") -> dict:
                 {"description": prompt, "duration_seconds": panel.duration or 4.5},
                 reference_images=refs,
                 character_designs=[{"name": n} for n in (panel.character_names or [])],
-                mode=mode,
+                mode=engine.mode,
                 project_id=project.id,
+                provider=engine.video.profile,
+                model=engine.video.model,
             )
             panel.clip_path = clip.get("clip_path") or panel.clip_path
         outputs.append(
@@ -192,7 +261,7 @@ def _regen_panel_clip(project: Project, target_id: str = "") -> dict:
                 "still_url": media_url(panel.still_path),
                 "clip_path": panel.clip_path,
                 "clip_url": media_url(panel.clip_path),
-                "provider": clip.get("provider"),
+                **_media_meta(clip),
             }
         )
     return {"clips": outputs, "mock": is_mock()}

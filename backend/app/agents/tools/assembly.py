@@ -78,6 +78,8 @@ def synthesize_voiceover(
     ref_audio: str = "",
     ref_text: str = "",
     project_id: str = "shared",
+    provider: str | None = None,
+    model: str | None = None,
 ) -> dict:
     """Synthesize a voice-over track for narration or character dialogue.
 
@@ -92,7 +94,7 @@ def synthesize_voiceover(
     Returns:
         Dict with audio_path and TTS provider metadata.
     """
-    provider = get_tts_provider(mode)
+    provider = provider or get_tts_provider(mode)
     if provider == "none":
         return {"audio_path": "", "provider": "none", "text": text, "skipped": True}
     if is_mock():
@@ -120,6 +122,8 @@ def synthesize_voiceover(
         return synthesize_speech(
             text,
             mode=mode,
+            provider=provider,
+            model=model,
             voice=voice,
             ref_audio=ref_audio or None,
             ref_text=ref_text or None,

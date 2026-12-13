@@ -7,6 +7,8 @@ def generate_video_clip(
     character_designs: list[dict],
     mode: str = "hybrid",
     project_id: str = "shared",
+    provider: str | None = None,
+    model: str | None = None,
 ) -> dict:
     """Generate a video clip following the shot plan with consistent characters.
 
@@ -19,7 +21,7 @@ def generate_video_clip(
     Returns:
         Dict with the generated clip path and metadata.
     """
-    provider = get_video_gen_provider(mode)
+    provider = provider or get_video_gen_provider(mode)
     duration = shot_plan.get("duration_seconds", 4.5)
     description = shot_plan.get("description", "")
     if is_mock():
@@ -51,6 +53,8 @@ def generate_video_clip(
         result = generate_video(
             prompt,
             mode=mode,
+            provider=provider,
+            model=model,
             duration=float(duration or 8),
             image_urls=list(reference_images or []),
             project_id=project_id,

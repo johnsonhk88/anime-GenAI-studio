@@ -5,6 +5,8 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
+from app.core.modes import ExecutionMode
+from app.core.profiles import IMAGE_PROFILES, LLM_PROFILES, TTS_PROFILES, VIDEO_PROFILES
 from app.db.models import Asset, Conversation, Job, Message, Project
 from app.db.session import get_db
 from app.queue.dispatch import QueueUnavailable, dispatch_jobs
@@ -13,6 +15,7 @@ from app.services.storage.keys import guess_content_type
 from app.services.storage.store import media_url
 from app.workflow.actions import apply_actions
 from app.workflow.director import plan_actions
+from app.workflow.engine import project_engine
 from app.workflow.serialize import job_payload, project_payload
 
 MAX_UPLOAD_BYTES = 100 * 1024 * 1024
@@ -24,6 +27,27 @@ class ProjectCreate(BaseModel):
     title: str = "Untitled short"
     mode: str = ""
     brief: str = ""
+    llm_profile: str | None = None
+    llm_model: str | None = None
+    image_provider: str | None = None
+    image_model: str | None = None
+    video_provider: str | None = None
+    video_model: str | None = None
+    tts_profile: str | None = None
+    tts_model: str | None = None
+
+
+class ProjectPatch(BaseModel):
+    title: str | None = None
+    mode: str | None = None
+    llm_profile: str | None = None
+    llm_model: str | None = None
+    image_provider: str | None = None
+    image_model: str | None = None
+    video_provider: str | None = None
+    video_model: str | None = None
+    tts_profile: str | None = None
+    tts_model: str | None = None
 
 
 class ChatIn(BaseModel):
@@ -33,6 +57,16 @@ class ChatIn(BaseModel):
 class JobIn(BaseModel):
     type: str
     target_id: str = ""
+
+
+SLOT_FIELDS = {
+    "llm": ("llm_profile", "llm_model", LLM_PROFILES),
+    "image": ("image_provider", "image_model", IMAGE_PROFILES),
+    "video": ("video_provider", "video_model", VIDEO_PROFILES),
+    "tts": ("tts_profile", "tts_model", TTS_PROFILES),
+}
+ENGINE_FIELDS = tuple(field for pair in SLOT_FIELDS.values() for field in pair[:2])
+MODES = {mode.value for mode in ExecutionMode}
 
 
 def _get_project(db: Session, project_id: str) -> Project:
@@ -51,13 +85,39 @@ def _conversation(db: Session, project: Project) -> Conversation:
     return conv
 
 
+def _apply_slots(project: Project, body, provided: set[str]) -> None:
+    for kind, (profile_field, model_field, catalog) in SLOT_FIELDS.items():
+        if profile_field in provided:
+            profile_id = (getattr(body, profile_field) or "").strip()
+            if profile_id:
+                profile = catalog.get(profile_id)
+                if profile is None:
+                    raise HTTPException(422, f"unknown {kind} profile '{profile_id}'")
+                if profile_id == "veo":
+                    raise HTTPException(422, "video profile 'veo' is not implemented")
+                setattr(project, profile_field, profile_id)
+                if model_field not in provided:
+                    setattr(project, model_field, profile.default_model)
+            else:
+                setattr(project, profile_field, "")
+                if model_field not in provided:
+                    setattr(project, model_field, "")
+        if model_field in provided:
+            setattr(project, model_field, (getattr(body, model_field) or "").strip())
+
+
 @router.post("/projects")
 def create_project(body: ProjectCreate, db: Session = Depends(get_db)):
-    mode = (body.mode or "").strip() or get_settings().default_mode
+    mode = (body.mode or "").strip().lower() or get_settings().default_mode
+    if mode not in MODES:
+        raise HTTPException(422, f"unknown mode '{body.mode}'")
     project = Project(title=body.title, mode=mode, brief=body.brief)
     db.add(project)
     db.flush()
     db.add(Conversation(project_id=project.id))
+    provided = body.model_fields_set & set(ENGINE_FIELDS)
+    if provided:
+        _apply_slots(project, body, provided)
     db.flush()
     return project_payload(project)
 
@@ -71,6 +131,31 @@ def list_projects(db: Session = Depends(get_db)):
 @router.get("/projects/{project_id}")
 def get_project(project_id: str, db: Session = Depends(get_db)):
     return project_payload(_get_project(db, project_id))
+
+
+@router.patch("/projects/{project_id}")
+def patch_project(project_id: str, body: ProjectPatch, db: Session = Depends(get_db)):
+    project = _get_project(db, project_id)
+    provided = body.model_fields_set
+
+    if "title" in provided:
+        title = (body.title or "").strip()
+        if not title:
+            raise HTTPException(422, "title is required")
+        project.title = title[:200]
+
+    if "mode" in provided:
+        mode = (body.mode or "").strip().lower()
+        if mode not in MODES:
+            raise HTTPException(422, f"unknown mode '{body.mode}'")
+        project.mode = mode
+        for field in ENGINE_FIELDS:
+            setattr(project, field, "")
+
+    _apply_slots(project, body, provided)
+
+    db.flush()
+    return project_payload(project)
 
 
 async def _dispatch(db: Session, jobs: list[Job]) -> None:
@@ -88,7 +173,14 @@ async def post_message(project_id: str, body: ChatIn, db: Session = Depends(get_
     db.add(user_msg)
     db.flush()
     empty = not project.characters and not project.scenes and not project.brief
-    actions = plan_actions(body.content, is_empty_project=empty)
+    engine = project_engine(project)
+    actions = plan_actions(
+        body.content,
+        is_empty_project=empty,
+        mode=engine.mode,
+        llm_profile=engine.llm.profile,
+        llm_model=engine.llm.model,
+    )
     jobs = apply_actions(db, project, actions)
     notes = [a.get("text") for a in actions if a.get("type") == "note" and a.get("text")]
     queued = get_settings().queue_backend == "bullmq" and jobs

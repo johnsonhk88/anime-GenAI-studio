@@ -10,9 +10,25 @@ import pytest
 from app.core.config import reset_settings
 from app.services.image.client import ImageClient, reapi_image_body
 from app.services.reapi.client import ReapiClient, ReapiError, ReapiResult
-from app.services.reapi.params import resolve_tts_voice
+from app.services.reapi.params import reapi_slot, resolve_tts_voice
 from app.services.tts.client import TtsClient, reapi_tts_body
 from app.services.video.client import VideoClient, reapi_video_body
+
+
+class TestReapiSlot:
+    def test_known_wire_ids_land_in_the_studio_slot(self):
+        assert reapi_slot("gpt-image-2.5-flare") == "image"
+        assert reapi_slot("nano-banana-2.1") == "image"
+        assert reapi_slot("flux-2") == "image"
+        assert reapi_slot("kling-image-4-0") == "image"
+        assert reapi_slot("minimax-h3-image") == "image"
+        assert reapi_slot("doubao-seedance-2.0-fast-face") == "video"
+        assert reapi_slot("wan3.0-video") == "video"
+        assert reapi_slot("gemini-omni") == "video"
+        assert reapi_slot("flux-3-video") == "video"
+        assert reapi_slot("minimax-h3") == "video"
+        assert reapi_slot("speech-2.8-turbo") == "tts"
+        assert reapi_slot("ai-essay-writer") == ""
 
 
 class TestImageBodies:

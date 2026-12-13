@@ -114,9 +114,10 @@ def _reapi_tts(
 
 
 class TtsClient:
-    def __init__(self, provider: str, mode: str = "hybrid"):
+    def __init__(self, provider: str, mode: str = "hybrid", model: Optional[str] = None):
         self.provider = provider
         self.mode = mode
+        self.model = model
         self.settings = get_settings()
 
     def synthesize(
@@ -133,7 +134,7 @@ class TtsClient:
         if self.provider in ("none", "", None):
             raise RuntimeError("TTS is disabled (tts profile 'none').")
         require_profile(TTS_PROFILES, self.provider, "tts")
-        model = profile_model("tts", self.provider, self.settings)
+        model = self.model or profile_model("tts", self.provider, self.settings)
         base_url = profile_base_url("tts", self.provider, self.settings)
         api_key = profile_api_key("tts", self.provider, self.settings)
         if self.provider == "comfy_tts":
@@ -182,9 +183,19 @@ class TtsClient:
         return AudioResult(stored.key, self.provider, model, text, extra={"voice": voice, "audio_url": stored.url})
 
 
-def get_tts_client(mode: str = "hybrid") -> TtsClient:
-    return TtsClient(resolve_slots(mode).tts, mode=mode)
+def get_tts_client(
+    mode: str = "hybrid",
+    provider: Optional[str] = None,
+    model: Optional[str] = None,
+) -> TtsClient:
+    return TtsClient(provider or resolve_slots(mode).tts, mode=mode, model=model)
 
 
-def synthesize_speech(text: str, mode: str = "hybrid", **kwargs) -> AudioResult:
-    return get_tts_client(mode).synthesize(text, **kwargs)
+def synthesize_speech(
+    text: str,
+    mode: str = "hybrid",
+    provider: Optional[str] = None,
+    model: Optional[str] = None,
+    **kwargs,
+) -> AudioResult:
+    return get_tts_client(mode, provider=provider, model=model).synthesize(text, **kwargs)

@@ -2,9 +2,57 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 
-export function Inspector({ project, selected, busy, error, draft, onDraft, onSend, onJob }) {
+import { EngineBar } from "./EngineBar.jsx";
+
+const ASSET_JOB_TYPES = new Set([
+  "regen_panel_still",
+  "regen_panel_clip",
+  "regen_character_still",
+  "regen_scene_still",
+  "regen_object_still",
+  "regen_vo_audio",
+]);
+
+function jobMeta(job) {
+  const result = job?.result || {};
+  const rows = result.stills || result.clips || result.takes || [];
+  const first = rows[0] || {};
+  return {
+    provider: first.provider || "",
+    model: first.model || "",
+    error: first.error || job?.error || "",
+  };
+}
+
+export function Inspector({
+  project,
+  selected,
+  engines,
+  mode,
+  pins,
+  busy,
+  error,
+  draft,
+  onDraft,
+  onSend,
+  onJob,
+  onMode,
+  onSlot,
+}) {
+  const lastJob = [...(project?.jobs || [])].reverse().find((job) => ASSET_JOB_TYPES.has(job.type));
+  const meta = lastJob ? jobMeta(lastJob) : null;
+
   return (
     <section className="flex h-full min-w-0 flex-col overflow-auto border-l border-rule bg-panel">
+      <EngineBar
+        project={project}
+        engines={engines}
+        mode={mode}
+        pins={pins}
+        busy={busy}
+        onMode={onMode}
+        onSlot={onSlot}
+      />
       <div className="px-4 pt-4">
         <p className="mb-2 font-mono text-[11px] uppercase tracking-[0.12em] text-mute">Shot</p>
         {!project && <p className="text-sm text-mute">Inspector fills when a project is open.</p>}
@@ -44,6 +92,16 @@ export function Inspector({ project, selected, busy, error, draft, onDraft, onSe
             Mix
           </Button>
         </div>
+        {lastJob && (
+          <p className="mb-0 mt-2 break-words font-mono text-[10px] text-mute">
+            {lastJob.type} · {lastJob.status}
+            {meta.provider ? ` · ${meta.provider}` : ""}
+            {meta.model ? ` · ${meta.model}` : ""}
+          </p>
+        )}
+        {lastJob && meta.error && (
+          <p className="mb-0 mt-1 break-words font-mono text-[10px] text-danger">{meta.error}</p>
+        )}
       </div>
       <form className="mt-auto border-t border-rule px-4 pb-2 pt-3" onSubmit={onSend}>
         <p className="mb-2 font-mono text-[11px] uppercase tracking-[0.12em] text-mute">Director</p>

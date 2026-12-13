@@ -20,9 +20,21 @@ Unknown mode strings fall back to **hybrid**.
 
 **Why hybrid is cheap LLM + local video:** token APIs (OpenRouter, etc.) are relatively inexpensive. Clip APIs (reAPI Seedance, Gemini Omni) are not. Hybrid keeps story/chat/prompts in the cloud and burns GPU locally for H3/LTX (or Omni stills). Use `cloud` when you want reAPI stills, clips, and voice-over and will pay for them.
 
+## Per-project selection
+
+The studio inspector can change the mode and pin a provider/model for each slot. That writes `PATCH /api/projects/{id}`.
+
+Resolution order per slot:
+
+1. Project pin (`llm_profile`/`llm_model`, `image_provider`/`image_model`, `video_provider`/`video_model`, `tts_profile`/`tts_model`).
+2. Environment override.
+3. Mode default.
+
+Changing the mode clears the pins, so the new bundle applies. A pinned provider without a model uses that provider's default model, not another provider's `*_MODEL`. `GET /api/engines` lists profiles; `GET /api/engines/{kind}/{profile}/models` returns live model ids where the provider exposes them, curated ids for reAPI, or the default.
+
 ## Overrides
 
-Set these in `backend/.env` (see [`.env.example`](../backend/.env.example)). Empty means “use the mode default”.
+Set these in `backend/.env` (see [`.env.example`](../backend/.env.example)). Empty means “use the mode default”. They apply only to projects that have not pinned that slot.
 
 | Env | Slot | Examples |
 |-----|------|----------|

@@ -149,7 +149,14 @@ def _followup(text: str) -> list[dict]:
     return actions
 
 
-def plan_actions(text: str, *, is_empty_project: bool) -> list[dict]:
+def plan_actions(
+    text: str,
+    *,
+    is_empty_project: bool,
+    mode: str = "hybrid",
+    llm_profile: str | None = None,
+    llm_model: str | None = None,
+) -> list[dict]:
     """Turn a chat message into structured workflow actions."""
     if is_empty_project:
         actions = _bootstrap(text)
@@ -158,10 +165,16 @@ def plan_actions(text: str, *, is_empty_project: bool) -> list[dict]:
         return actions
     if is_mock():
         return _followup(text)
-    return _llm_actions(text)
+    return _llm_actions(text, mode=mode, profile=llm_profile, model=llm_model)
 
 
-def _llm_actions(text: str) -> list[dict]:
+def _llm_actions(
+    text: str,
+    *,
+    mode: str = "hybrid",
+    profile: str | None = None,
+    model: str | None = None,
+) -> list[dict]:
     from app.services.llm.client import get_llm_client
 
     schema = (
@@ -171,7 +184,7 @@ def _llm_actions(text: str) -> list[dict]:
         "regen_character_still|regen_panel_still|regen_panel_clip|mix), note."
     )
     try:
-        raw = get_llm_client().chat(
+        raw = get_llm_client(mode, profile=profile, model=model).chat(
             [
                 {"role": "system", "content": schema},
                 {"role": "user", "content": text},

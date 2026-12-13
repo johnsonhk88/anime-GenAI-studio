@@ -469,6 +469,13 @@ def profile_api_key(kind: str, profile_id: str, settings: Settings | None = None
     return _key_for_profile(settings, profile.api_key_env)
 
 
+def profile_default_model(kind: str, profile_id: str) -> str:
+    """Provider default model, without any environment model override."""
+    catalogs = {"llm": LLM_PROFILES, "image": IMAGE_PROFILES, "video": VIDEO_PROFILES, "tts": TTS_PROFILES}
+    profile = catalogs.get(kind, {}).get(profile_id)
+    return profile.default_model if profile else ""
+
+
 def profile_model(kind: str, profile_id: str, settings: Settings | None = None) -> str:
     settings = settings or get_settings()
     override = {

@@ -1,18 +1,26 @@
 from app.services.mode_factory import get_image_gen_provider, is_mock
 
 
-def generate_reference_image(prompt: str, mode: str = "hybrid", project_id: str = "shared") -> dict:
+def generate_reference_image(
+    prompt: str,
+    mode: str = "hybrid",
+    project_id: str = "shared",
+    provider: str | None = None,
+    model: str | None = None,
+) -> dict:
     """Generate a reference image using the configured image generation provider.
 
     Args:
         prompt: Text prompt for image generation.
         mode: Execution mode (local / cloud / hybrid).
         project_id: Project used to namespace stored artifacts.
+        provider: Optional resolved image profile for this project.
+        model: Optional resolved model id for this project.
 
     Returns:
         Dict with the generated image path and metadata.
     """
-    provider = get_image_gen_provider(mode)
+    provider = provider or get_image_gen_provider(mode)
     if is_mock():
         from app.services.artifacts import put_bytes, safe_name
         from app.services.storage.placeholders import tiny_png
@@ -36,7 +44,13 @@ def generate_reference_image(prompt: str, mode: str = "hybrid", project_id: str 
     from app.services.image.client import generate_image
 
     try:
-        return generate_image(prompt, mode=mode, project_id=project_id).to_dict()
+        return generate_image(
+            prompt,
+            mode=mode,
+            provider=provider,
+            model=model,
+            project_id=project_id,
+        ).to_dict()
     except Exception as extra:
         from app.services.artifacts import put_bytes, safe_name
         from app.services.storage.placeholders import tiny_png

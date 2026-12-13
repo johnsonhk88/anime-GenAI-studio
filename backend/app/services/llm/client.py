@@ -4,7 +4,13 @@ from typing import Any, Optional
 
 import httpx
 
-from app.core.config import get_settings, profile_api_key, profile_base_url, profile_model
+from app.core.config import (
+    get_settings,
+    profile_api_key,
+    profile_base_url,
+    profile_default_model,
+    profile_model,
+)
 from app.core.profiles import LLM_PROFILES, require_profile
 from app.services.http import join_url, request
 from app.services.mode_factory import resolve_slots
@@ -107,9 +113,15 @@ class OpenAICompatClient:
             return False
 
 
-def get_llm_client(mode: str = "hybrid", transport: httpx.BaseTransport | None = None) -> OpenAICompatClient:
+def get_llm_client(
+    mode: str = "hybrid",
+    transport: httpx.BaseTransport | None = None,
+    *,
+    profile: str | None = None,
+    model: str | None = None,
+) -> OpenAICompatClient:
     settings = get_settings()
-    profile_id = resolve_slots(mode).llm
+    profile_id = profile or resolve_slots(mode).llm
     require_profile(LLM_PROFILES, profile_id, "llm")
     extra = {}
     if profile_id == "openrouter":
@@ -117,10 +129,16 @@ def get_llm_client(mode: str = "hybrid", transport: httpx.BaseTransport | None =
             "HTTP-Referer": "https://github.com/johnsonhk88/anime-GenAI-studio",
             "X-Title": "anime-GenAI-studio",
         }
+    if model:
+        model_id = model
+    elif profile:
+        model_id = profile_default_model("llm", profile_id)
+    else:
+        model_id = profile_model("llm", profile_id, settings)
     return OpenAICompatClient(
         base_url=profile_base_url("llm", profile_id, settings),
         api_key=profile_api_key("llm", profile_id, settings),
-        model=profile_model("llm", profile_id, settings),
+        model=model_id,
         transport=transport,
         extra_headers=extra,
     )

@@ -255,9 +255,10 @@ def _comfy_image(base_url: str, prompt: str, size: str) -> ImageResult:
 
 
 class ImageClient:
-    def __init__(self, provider: str, mode: str = "hybrid"):
+    def __init__(self, provider: str, mode: str = "hybrid", model: Optional[str] = None):
         self.provider = provider
         self.mode = mode
+        self.model = model
         self.settings = get_settings()
 
     def generate(
@@ -269,7 +270,7 @@ class ImageClient:
         project_id: str = "shared",
     ) -> ImageResult:
         require_profile(IMAGE_PROFILES, self.provider, "image")
-        model = profile_model("image", self.provider, self.settings)
+        model = self.model or profile_model("image", self.provider, self.settings)
         base_url = profile_base_url("image", self.provider, self.settings)
         api_key = profile_api_key("image", self.provider, self.settings)
 
@@ -315,9 +316,19 @@ class ImageClient:
         raise RuntimeError(f"Unsupported image provider: {self.provider}")
 
 
-def get_image_client(mode: str = "hybrid") -> ImageClient:
-    return ImageClient(resolve_slots(mode).image, mode=mode)
+def get_image_client(
+    mode: str = "hybrid",
+    provider: Optional[str] = None,
+    model: Optional[str] = None,
+) -> ImageClient:
+    return ImageClient(provider or resolve_slots(mode).image, mode=mode, model=model)
 
 
-def generate_image(prompt: str, mode: str = "hybrid", **kwargs) -> ImageResult:
-    return get_image_client(mode).generate(prompt, **kwargs)
+def generate_image(
+    prompt: str,
+    mode: str = "hybrid",
+    provider: Optional[str] = None,
+    model: Optional[str] = None,
+    **kwargs,
+) -> ImageResult:
+    return get_image_client(mode, provider=provider, model=model).generate(prompt, **kwargs)

@@ -375,9 +375,10 @@ def _comfy_video(provider: str, base_url: str, prompt: str, duration: float) -> 
 
 
 class VideoClient:
-    def __init__(self, provider: str, mode: str = "hybrid"):
+    def __init__(self, provider: str, mode: str = "hybrid", model: Optional[str] = None):
         self.provider = provider
         self.mode = mode
+        self.model = model
         self.settings = get_settings()
 
     def generate(
@@ -393,10 +394,11 @@ class VideoClient:
     ) -> VideoResult:
         require_profile(VIDEO_PROFILES, self.provider, "video")
         image_urls = image_urls or []
+        model = self.model or profile_model("video", self.provider, self.settings)
         if self.provider == "reapi":
             return _reapi_video(
                 api_key=profile_api_key("video", self.provider, self.settings),
-                model=profile_model("video", self.provider, self.settings),
+                model=model,
                 prompt=prompt,
                 duration=duration,
                 resolution=resolution,
@@ -407,7 +409,6 @@ class VideoClient:
                 settings=self.settings,
             )
         if self.provider == "seedance_2.5":
-            model = profile_model("video", self.provider, self.settings)
             api_key = profile_api_key("video", self.provider, self.settings)
             if self.settings.seedance_backend == "direct":
                 return _seedance_direct(
@@ -435,7 +436,7 @@ class VideoClient:
         if self.provider == "gemini_omni":
             return _gemini_omni(
                 api_key=profile_api_key("video", self.provider, self.settings),
-                model=profile_model("video", self.provider, self.settings),
+                model=model,
                 prompt=prompt,
                 duration=duration,
                 resolution=resolution,
@@ -457,9 +458,19 @@ class VideoClient:
         raise RuntimeError(f"Unsupported video provider: {self.provider}")
 
 
-def get_video_client(mode: str = "hybrid") -> VideoClient:
-    return VideoClient(resolve_slots(mode).video, mode=mode)
+def get_video_client(
+    mode: str = "hybrid",
+    provider: Optional[str] = None,
+    model: Optional[str] = None,
+) -> VideoClient:
+    return VideoClient(provider or resolve_slots(mode).video, mode=mode, model=model)
 
 
-def generate_video(prompt: str, mode: str = "hybrid", **kwargs) -> VideoResult:
-    return get_video_client(mode).generate(prompt, **kwargs)
+def generate_video(
+    prompt: str,
+    mode: str = "hybrid",
+    provider: Optional[str] = None,
+    model: Optional[str] = None,
+    **kwargs,
+) -> VideoResult:
+    return get_video_client(mode, provider=provider, model=model).generate(prompt, **kwargs)

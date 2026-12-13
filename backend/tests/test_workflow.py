@@ -120,3 +120,121 @@ class TestWorkflowApi:
     def test_missing_project_404(self, test_client):
         resp = test_client.get("/api/projects/not-a-real-id")
         assert resp.status_code == 404
+
+    def test_create_keeps_provider_and_model_pins(self, test_client):
+        created = test_client.post(
+            "/api/projects",
+            json={
+                "title": "Pinned",
+                "mode": "local",
+                "image_provider": "reapi",
+                "image_model": "gpt-image-2.5-flare",
+                "video_provider": "reapi",
+                "video_model": "wan3.0-video",
+            },
+        )
+        assert created.status_code == 200
+        engine = created.json()["engine"]
+        assert created.json()["mode"] == "local"
+        assert engine["image"] == {
+            "profile": "reapi",
+            "model": "gpt-image-2.5-flare",
+            "source": "project",
+            "model_source": "project",
+        }
+        assert engine["video"]["profile"] == "reapi"
+        assert engine["video"]["model"] == "wan3.0-video"
+        assert engine["llm"]["profile"] == "lmstudio"
+
+    def test_patch_engine_pins_and_mode_resets(self, test_client):
+        project = test_client.post(
+            "/api/projects", json={"title": "Engine", "mode": "cloud"}
+        ).json()
+        pinned = test_client.patch(
+            f"/api/projects/{project['id']}",
+            json={"image_provider": "reapi", "image_model": "gpt-image-2.5-flare"},
+        )
+        assert pinned.status_code == 200
+        engine = pinned.json()["engine"]
+        assert engine["image"]["profile"] == "reapi"
+        assert engine["image"]["model"] == "gpt-image-2.5-flare"
+        assert engine["image"]["source"] == "project"
+
+        reset = test_client.patch(
+            f"/api/projects/{project['id']}", json={"mode": "hybrid"}
+        )
+        engine = reset.json()["engine"]
+        assert reset.json()["mode"] == "hybrid"
+        assert engine["image"]["profile"] == "vllm_omni"
+        assert engine["image"]["source"] == "mode"
+
+    def test_patch_rejects_unknown_engine(self, test_client):
+        project = test_client.post("/api/projects", json={"title": "Bad"}).json()
+        resp = test_client.patch(
+            f"/api/projects/{project['id']}",
+            json={"image_provider": "not-a-provider"},
+        )
+        assert resp.status_code == 422
+        bad_mode = test_client.patch(
+            f"/api/projects/{project['id']}", json={"mode": "not-a-mode"}
+        )
+        assert bad_mode.status_code == 422
+
+    def test_engine_catalog_and_curated_models(self, test_client, monkeypatch):
+        catalog = test_client.get("/api/engines")
+        assert catalog.status_code == 200
+        data = catalog.json()
+        assert data["modes"]["cloud"]["image"] == "reapi"
+        assert any(p["id"] == "reapi" for p in data["slots"]["image"])
+        monkeypatch.setattr(
+            "app.api.engines.provider_catalog",
+            lambda kind, profile: ([], "", "offline"),
+        )
+        models = test_client.get("/api/engines/image/reapi/models?q=flare")
+        assert models.status_code == 200
+        assert models.json()["models"] == ["gpt-image-2.5-flare"]
+        assert models.json()["source"] == "curated"
+
+    def test_rename_project(self, test_client):
+        project = test_client.post("/api/projects", json={"title": "New short"}).json()
+        renamed = test_client.patch(
+            f"/api/projects/{project['id']}",
+            json={"title": "Temple rain"},
+        )
+        assert renamed.status_code == 200
+        assert renamed.json()["title"] == "Temple rain"
+        listing = test_client.get("/api/projects").json()
+        assert any(row["id"] == project["id"] and row["title"] == "Temple rain" for row in listing)
+        blank = test_client.patch(f"/api/projects/{project['id']}", json={"title": "  "})
+        assert blank.status_code == 422
+
+    def test_still_fallback_marks_job_failed(self, test_client, monkeypatch):
+        project = test_client.post("/api/projects", json={"title": "Fallback"}).json()
+        test_client.post(
+            f"/api/projects/{project['id']}/messages",
+            json={"content": "A hero enters a ruined temple."},
+        )
+        loaded = test_client.get(f"/api/projects/{project['id']}").json()
+        panel_id = loaded["panels"][0]["id"]
+
+        def fake_generate(*args, **kwargs):
+            return {
+                "image_path": "projects/test/still/fallback.png",
+                "image_url": "/api/media/projects/test/still/fallback.png",
+                "provider": "reapi",
+                "model": "gpt-image-2.5-flare",
+                "error": "provider exploded",
+                "fallback": "mock",
+            }
+
+        monkeypatch.setattr(
+            "app.agents.tools.reference.generate_reference_image", fake_generate
+        )
+        resp = test_client.post(
+            f"/api/projects/{project['id']}/jobs",
+            json={"type": "regen_panel_still", "target_id": panel_id},
+        )
+        job = resp.json()["job"]
+        assert job["status"] == "failed"
+        assert "provider exploded" in job["error"]
+        assert job["result"]["stills"][0]["provider"] == "reapi"

@@ -30,10 +30,11 @@ http://localhost:5173 — proxy `/api` and `/health` → API.
 
 ## Use
 
-1. **New project**
-2. Brief in **Director** (or drop a still on the stage)
-3. Filmstrip → **Generate still** / **Generate clip**
-4. **Regen VO** / **Regen BGM** / **Mix**
-5. Pipeline: brief → bible → still → clip → vo → bgm → mix
+1. **New project** (uses the mode selected in the inspector)
+2. **Engine** → pick mode, then pin LLM/image/video/voice provider and model
+3. Brief in **Director** (or drop a still on the stage)
+4. Filmstrip → **Generate still** / **Generate clip**
+5. **Regen VO** / **Regen BGM** / **Mix**
+6. Pipeline: brief → bible → still → clip → vo → bgm → mix
 
 Uploads: `POST /api/projects/{id}/assets`. Preview: `/api/media/...`.

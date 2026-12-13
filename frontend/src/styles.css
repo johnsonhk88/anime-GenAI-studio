@@ -28,4 +28,5 @@ body {
   background: var(--color-stage);
   color: var(--color-print);
   font-family: var(--font-sans);
+  color-scheme: dark;
 }

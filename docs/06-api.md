@@ -20,7 +20,7 @@ CORS allows `http://localhost:5173`.
 { "title": "Untitled short", "mode": "hybrid", "brief": "" }
 ```
 
-Returns the full project payload (empty boards).
+Returns the full project payload (empty boards). The same slot fields as `PATCH` may be included, so a new project can start on a chosen provider and model. `mode` does not clear those fields on create.
 
 ### `GET /api/projects`
 
@@ -30,9 +30,36 @@ Returns the full project payload (empty boards).
 
 Bible: `characters`, `scenes`, `objects`, `panels`, `vo_lines` (with `takes`), `music_cues`, `jobs`, `messages`, `assets`.
 
+`engine` is the resolved bundle for this project: `mode` plus `llm`, `image`, `video`, `tts`, each with `profile`, `model`, `source` (`project`/`env`/`mode`), and `model_source`.
+
 Media fields include both storage keys (`image_path`, `clip_path`, `audio_path`) and browser URLs (`image_url`, `clip_url`, `audio_url`, `assets[].url`) served by `/api/media/...`.
 
 404 if missing.
+
+### `PATCH /api/projects/{id}`
+
+```json
+{ "mode": "cloud", "image_provider": "reapi", "image_model": "gpt-image-2.5-flare" }
+```
+
+Accepts `title`, `mode`, and any of `llm_profile`, `llm_model`, `image_provider`, `image_model`, `video_provider`, `video_model`, `tts_profile`, `tts_model`.
+
+- `title` renames the project. Blank is 422. It does not clear engine pins.
+
+- Unknown mode/provider returns 422. `veo` is rejected as not implemented.
+- `mode` clears all pins before any slot fields in the same request are applied.
+- A provider without a model writes that provider's default model.
+- Returns the updated project payload, including `engine`.
+
+### `GET /api/engines`
+
+Modes, mode defaults, provider profiles, default models, whether the required key is set, and whether a profile is implemented.
+
+### `GET /api/engines/{kind}/{profile}/models`
+
+`kind` is `llm`, `image`, `video`, or `tts`. Optional `q` is a case-insensitive substring.
+
+OpenAI-compatible providers (OpenRouter, local engines, OpenAI) are listed from that provider's `GET /models`, filtered to the slot. reAPI has no `/models` route; its wire ids come from the OpenAPI model enum, filtered to image, video, or voice. If the live catalog fails, the response falls back to a short curated list and sets `error`.
 
 ### `POST /api/projects/{id}/messages`
 

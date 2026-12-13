@@ -124,9 +124,10 @@ Mode defaults:
 
 ### How a run picks engines
 
-1. Each project stores its `mode` when created; new projects use `DEFAULT_MODE`. The UI has no mode picker — set it in `.env` or pass `"mode"` to `POST /api/projects`.
-2. Env overrides beat the mode for every project: `LLM_PROFILE`, `IMAGE_PROVIDER`, `VIDEO_PROVIDER`, `TTS_PROFILE`. Empty = mode default.
-3. `TTS_ENABLED=false` is the same as `TTS_PROFILE=none`.
+1. Each project stores its `mode` plus optional per-slot provider/model pins. New projects use the mode selected in the UI (or `DEFAULT_MODE` when the API is called without one).
+2. For a slot with no project pin, env overrides beat the mode default: `LLM_PROFILE`, `IMAGE_PROVIDER`, `VIDEO_PROVIDER`, `TTS_PROFILE`. Empty = mode default.
+3. A project pin beats both. Change it with `PATCH /api/projects/{id}`; changing `mode` clears the pins.
+4. `TTS_ENABLED=false` is the same as `TTS_PROFILE=none`.
 
 ### Which key enables what
 

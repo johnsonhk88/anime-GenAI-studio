@@ -42,12 +42,14 @@ With `QUEUE_BACKEND=bullmq`, also run `python -m app.worker` and Redis ([09](09-
 
 1. New project  
 2. Director brief (no file required) → panels, characters, scenes, objects, VO lines, BGM cue  
-3. Studio: filmstrip, preview, **Generate still/clip**, drop refs on the stage  
+3. Studio: **Engine** picker (mode + LLM/image/video/voice provider and model), filmstrip, preview, **Generate still/clip**, drop refs on the stage
 4. Jobs: VO audio (real WAV, silent when mocked) + BGM (silent WAV). `QUEUE_BACKEND=inline` finishes on the request; `bullmq` needs Redis + `python -m app.worker`  
 4. Follow-ups (English keywords): `VO text: …`, `regen VO audio`, `BGM: taiko`, `scene`, `object` / `prop`, `mix`  
 5. Mix stub: `{ clips, vo, bgm, duck_bgm_under_vo }` — real mux when clip files exist  
 
 Upload: UI drop zone / asset bin, or `POST /api/projects/{id}/assets?kind=source_still` (or `source_video`). Files live in local `OUTPUT_DIR` or S3 (`STORAGE_BACKEND`). Preview via `GET /api/media/{key}`. Chat stays the director.
+
+Engine pins are per project. A provider fallback is stored in the job result and marks the job `failed`; it does not leave a misleading `done` badge.
 
 ## Chat without the UI
 

@@ -15,11 +15,16 @@ export const api = {
   listProjects: () => req("/api/projects"),
   createProject: (body) => req("/api/projects", { method: "POST", body: JSON.stringify(body) }),
   getProject: (id) => req(`/api/projects/${id}`),
+  patchProject: (id, body) =>
+    req(`/api/projects/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
   chat: (id, content) =>
     req(`/api/projects/${id}/messages`, { method: "POST", body: JSON.stringify({ content }) }),
   job: (id, type, targetId = "") =>
     req(`/api/projects/${id}/jobs`, { method: "POST", body: JSON.stringify({ type, target_id: targetId }) }),
   getJob: (projectId, jobId) => req(`/api/projects/${projectId}/jobs/${jobId}`),
+  engines: () => req("/api/engines"),
+  engineModels: (kind, profile) =>
+    req(`/api/engines/${kind}/${encodeURIComponent(profile)}/models`),
   uploadAsset: (id, file, kind = "source_still") => {
     const body = new FormData();
     body.append("file", file);

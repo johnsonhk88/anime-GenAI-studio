@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from app.db.models import Job, Project
 from app.services.storage.store import media_url
+from app.workflow.engine import project_engine
 
 
 def job_payload(job: Job) -> dict:
@@ -72,6 +73,7 @@ def project_payload(project: Project) -> dict:
         "mode": project.mode,
         "status": project.status,
         "brief": project.brief,
+        "engine": project_engine(project).to_dict(),
         "characters": [_row(c) for c in project.characters],
         "scenes": [_row(s) for s in project.scenes],
         "objects": [_row(o) for o in project.objects],

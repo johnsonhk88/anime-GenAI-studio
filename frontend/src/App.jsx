@@ -8,11 +8,53 @@ import { PreviewStage } from "./components/studio/PreviewStage.jsx";
 import { Rail } from "./components/studio/Rail.jsx";
 import { ShotStrip } from "./components/studio/ShotStrip.jsx";
 import { Button } from "./components/ui/button.jsx";
-import { kindForFile, pipelineState, VIEWS } from "./lib/pipeline.js";
+import { EMPTY_PINS, kindForFile, pinsFromEngine, pipelineState, SLOT_FIELDS, VIEWS } from "./lib/pipeline.js";
+
+function ProjectTitle({ project, onRename }) {
+  const [text, setText] = useState(project?.title || "");
+
+  useEffect(() => {
+    setText(project?.title || "");
+  }, [project?.id, project?.title]);
+
+  if (!project) {
+    return <h1 className="m-0 text-[1.35rem] font-medium">No project open</h1>;
+  }
+
+  function commit() {
+    const next = text.trim();
+    if (!next || next === project.title) {
+      setText(project.title);
+      return;
+    }
+    onRename(next);
+  }
+
+  return (
+    <input
+      value={text}
+      aria-label="Project title"
+      onChange={(event) => setText(event.target.value)}
+      onBlur={commit}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") event.currentTarget.blur();
+        if (event.key === "Escape") {
+          setText(project.title);
+          event.currentTarget.blur();
+        }
+      }}
+      title="Rename project"
+      className="m-0 w-full min-w-0 border-0 border-b border-rule bg-transparent p-0 text-[1.35rem] font-medium text-print outline-none focus:border-tungsten"
+    />
+  );
+}
 
 export default function App() {
   const [projects, setProjects] = useState([]);
   const [project, setProject] = useState(null);
+  const [engines, setEngines] = useState(null);
+  const [mode, setMode] = useState("");
+  const [pins, setPins] = useState(EMPTY_PINS);
   const [view, setView] = useState("board");
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
@@ -45,12 +87,21 @@ export default function App() {
     pollRef.current += 1;
     const loaded = await api.getProject(id);
     setProject(loaded);
+    setMode(loaded.mode || "hybrid");
+    setPins(pinsFromEngine(loaded.engine));
     setSelectedId(loaded.panels?.[0]?.id || "");
     followJobs(id, loaded).catch((e) => setError(e.message));
   }
 
   useEffect(() => {
     refreshList().catch((e) => setError(e.message));
+    api
+      .engines()
+      .then((data) => {
+        setEngines(data);
+        setMode((current) => current || data.default_mode || "hybrid");
+      })
+      .catch((e) => setError(e.message));
   }, []);
 
   useEffect(() => {
@@ -62,9 +113,16 @@ export default function App() {
     setBusy(true);
     setError("");
     try {
-      const created = await api.createProject({ title: "New short" });
+      const chosenMode = mode || engines?.default_mode || "hybrid";
+      const body = { title: "New short", mode: chosenMode };
+      for (const [field, value] of Object.entries(pins)) {
+        if (value) body[field] = value;
+      }
+      const created = await api.createProject(body);
       await refreshList();
       setProject(created);
+      setMode(created.mode || "hybrid");
+      setPins(pinsFromEngine(created.engine));
       setSelectedId("");
       setDraft("Dark-fantasy 30s short: scarred swordsman vs temple spirit, rain, 16:9.");
       setView("board");
@@ -73,6 +131,43 @@ export default function App() {
     } finally {
       setBusy(false);
     }
+  }
+
+  async function patchProject(body) {
+    if (!project) return;
+    setBusy(true);
+    setError("");
+    try {
+      const updated = await api.patchProject(project.id, body);
+      setProject(updated);
+      setMode(updated.mode || "hybrid");
+      setPins(pinsFromEngine(updated.engine));
+      await refreshList();
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function onRename(title) {
+    if (project) patchProject({ title });
+  }
+
+  function onMode(next) {
+    setMode(next);
+    setPins(EMPTY_PINS);
+    if (project) patchProject({ mode: next });
+  }
+
+  function onSlot(kind, patch) {
+    const fields = SLOT_FIELDS[kind];
+    if (!fields) return;
+    const body = {};
+    if (patch.profile !== undefined) body[fields[0]] = patch.profile;
+    if (patch.model !== undefined) body[fields[1]] = patch.model;
+    setPins((current) => ({ ...current, ...body }));
+    if (project) patchProject(body);
   }
 
   async function onSend(e) {
@@ -125,6 +220,7 @@ export default function App() {
       <Rail
         projects={projects}
         project={project}
+        mode={project ? project.mode : mode}
         busy={busy}
         onCreate={onCreate}
         onOpen={openProject}
@@ -134,7 +230,7 @@ export default function App() {
       <section className="flex min-w-0 flex-col bg-stage">
         <header className="flex items-end justify-between gap-4 px-4 pb-1.5 pt-3.5">
           <div>
-            <h1 className="m-0 text-[1.35rem] font-medium">{project ? project.title : "No project open"}</h1>
+            <ProjectTitle project={project} onRename={onRename} />
             {project && (
               <p className="mt-0.5 font-mono text-xs text-mute">
                 {project.mode} · {project.status}
@@ -160,12 +256,17 @@ export default function App() {
       <Inspector
         project={project}
         selected={selected}
+        engines={engines}
+        mode={mode}
+        pins={pins}
         busy={busy}
         error={error}
         draft={draft}
         onDraft={setDraft}
         onSend={onSend}
         onJob={runJob}
+        onMode={onMode}
+        onSlot={onSlot}
       />
     </div>
   );
