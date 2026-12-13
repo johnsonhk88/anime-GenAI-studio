@@ -18,6 +18,7 @@ class Slots:
     image: str
     video: str
     tts: str
+    music: str
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -30,12 +31,14 @@ MODE_CONFIGS: dict[ExecutionMode, dict[str, str]] = {
         "image": "vllm_omni",
         "video": "minimax_h3",
         "tts": "qwen3_tts",
+        "music": "none",
     },
     ExecutionMode.CLOUD: {
         "llm": "openrouter",
         "image": "reapi",
         "video": "reapi",
         "tts": "reapi",
+        "music": "reapi",
     },
     # Cheap online LLM + local pixels. Paid cloud image/video/TTS (reAPI) stays on mode=cloud.
     ExecutionMode.HYBRID: {
@@ -43,6 +46,7 @@ MODE_CONFIGS: dict[ExecutionMode, dict[str, str]] = {
         "image": "vllm_omni",
         "video": "minimax_h3",
         "tts": "qwen3_tts",
+        "music": "none",
     },
 }
 
@@ -60,6 +64,7 @@ def resolve_mode_slots(
     image: str | None = None,
     video: str | None = None,
     tts: str | None = None,
+    music: str | None = None,
 ) -> Slots:
     defaults = MODE_CONFIGS[parse_mode(mode)]
     return Slots(
@@ -67,4 +72,5 @@ def resolve_mode_slots(
         image=image or defaults["image"],
         video=video or defaults["video"],
         tts=tts or defaults["tts"],
+        music=music or defaults["music"],
     )

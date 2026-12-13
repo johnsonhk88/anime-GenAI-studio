@@ -102,8 +102,16 @@ def reapi_slot(model: str) -> str:
     mid = (model or "").strip().lower()
     if not mid:
         return ""
-    if mid.startswith(("speech-", "asr-", "audio-", "seed-audio-", "suno-", "mureka-")):
-        return "video" if mid.endswith("-video") or "music-video" in mid else "tts"
+    if mid.startswith("seed-audio"):
+        return "music"
+    if mid.startswith(("suno-", "mureka-")):
+        if mid.endswith("-video") or "music-video" in mid:
+            return "video"
+        if mid in {"suno-lyrics"}:
+            return ""
+        return "music"
+    if mid.startswith(("speech-", "asr-", "audio-", "seed-audio-")):
+        return "tts"
     video_markers = (
         "-video",
         "video-",

@@ -12,6 +12,9 @@ RENDER_DEFAULTS = {
     "voice_emotion": "",
     "voice_format": "wav",
     "music_duration": "30",
+    "music_prompt": "",
+    "music_instrumental": "true",
+    "music_version": "V6",
 }
 
 IMAGE_SIZES = {"1024x1024", "1536x1024", "1024x1536", "1280x720", "720x1280"}
@@ -22,6 +25,8 @@ VOICE_SPEEDS = {"0.8", "1", "1.2", "1.5"}
 VOICE_EMOTIONS = {"", "happy", "sad", "angry", "fearful", "disgusted", "surprised", "calm"}
 VOICE_FORMATS = {"wav", "mp3"}
 MUSIC_DURATIONS = {"10", "20", "30", "45", "60"}
+MUSIC_VERSIONS = {"V6", "V6_MINI", "V6_WILD"}
+MUSIC_INSTRUMENTAL = {"true", "false"}
 REF_KINDS = {"asset", "character", "scene", "object", "panel"}
 
 
@@ -52,6 +57,9 @@ def merge_render(current: dict | None, patch: dict) -> dict:
         "voice_emotion": VOICE_EMOTIONS,
         "voice_format": VOICE_FORMATS,
         "music_duration": MUSIC_DURATIONS,
+        "music_prompt": None,
+        "music_instrumental": MUSIC_INSTRUMENTAL,
+        "music_version": MUSIC_VERSIONS,
     }
     unknown = set(patch) - set(checks) - {"references"}
     if unknown:

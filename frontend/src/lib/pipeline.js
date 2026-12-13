@@ -73,7 +73,13 @@ export const STEPS = [
     label: "Music",
     blurb: "Generate the background music for the short.",
     settings: "music",
-    jobs: [{ type: "regen_bgm", label: "Generate the music", help: "Uses the length on this page. The file is silence until a music model is connected." }],
+    jobs: [
+      {
+        type: "regen_bgm",
+        label: "Generate the music",
+        help: "Uses the Music engine. reapi models: suno-music, suno-sounds, mureka-v9-song, seed-audio-1-5-text-to-audio.",
+      },
+    ],
   },
   {
     id: "final",
@@ -106,6 +112,7 @@ export const SLOT_FIELDS = {
   image: ["image_provider", "image_model"],
   video: ["video_provider", "video_model"],
   tts: ["tts_profile", "tts_model"],
+  music: ["music_profile", "music_model"],
 };
 
 export const EMPTY_PINS = Object.fromEntries(Object.values(SLOT_FIELDS).flat().map((field) => [field, ""]));

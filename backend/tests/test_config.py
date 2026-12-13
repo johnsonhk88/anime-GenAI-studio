@@ -195,6 +195,7 @@ class TestGetSettings:
         monkeypatch.setenv("IMAGE_PROVIDER", "nano_banana_2")
         monkeypatch.setenv("VIDEO_PROVIDER", "gemini_omni")
         monkeypatch.setenv("TTS_PROFILE", "none")
+        monkeypatch.setenv("MUSIC_PROFILE", "none")
         monkeypatch.setenv("GEMINI_API_KEY", "gemini-test")
         monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
         monkeypatch.delenv("REAPI_API_KEY", raising=False)

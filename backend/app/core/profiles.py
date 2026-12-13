@@ -281,6 +281,27 @@ TTS_PROFILES: dict[str, EngineProfile] = {
     ),
 }
 
+MUSIC_PROFILES: dict[str, EngineProfile] = {
+    "reapi": EngineProfile(
+        id="reapi",
+        kind="music",
+        default_base_url="https://api.reapi.ai/v1",
+        default_model="suno-music",
+        api_key_env="REAPI_API_KEY",
+        local=False,
+        notes="Cloud music. POST /audio/generations. suno-music, suno-sounds, mureka-v9-song, seed-audio-1-5-text-to-audio.",
+    ),
+    "none": EngineProfile(
+        id="none",
+        kind="music",
+        default_base_url="",
+        default_model="",
+        api_key_env=None,
+        local=True,
+        notes="No music engine. Generate the music fails instead of saving silence.",
+    ),
+}
+
 SEEDANCE_BACKENDS = ("openrouter", "direct")
 
 

@@ -104,7 +104,7 @@ With BullMQ up you want `"queue": { "backend": "bullmq", "redis": "ok", ... }`.
 2. Send a brief, e.g. `Dark-fantasy 30s short, scarred swordsman vs temple spirit, rain, 16:9.`
 3. The story is saved. Add or read people, places, and props. Picture, voice, and music jobs start only when you click their buttons.
 4. Iterate on the step that owns the work. Picture buttons use the selected card's prompt. Chat keywords that still enqueue: `VO text: …`, `regen VO audio`, `BGM: …`, `mix`. Saying only "scene" or "prop" does not create a template card.
-5. **Generate the spoken lines**, **Generate the music**, and **Combine into the film** enqueue those jobs. Music stays silent until a music model is connected.
+5. **Generate the spoken lines**, **Generate the music**, and **Combine into the film** enqueue those jobs. Cloud music calls reAPI Suno. Hybrid and local stay on `none` until you pin `reapi`.
 6. Stop for the day: Ctrl+C API, worker, and UI. Leave Redis (and Postgres) up, or stop them too — the film lives in the database.
 7. Next day: start the four terminals, open the same project from the rail.
 

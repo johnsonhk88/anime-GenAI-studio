@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.modes import ExecutionMode
-from app.core.profiles import IMAGE_PROFILES, LLM_PROFILES, TTS_PROFILES, VIDEO_PROFILES
+from app.core.profiles import IMAGE_PROFILES, LLM_PROFILES, MUSIC_PROFILES, TTS_PROFILES, VIDEO_PROFILES
 from app.db.models import Asset, Character, Conversation, Job, MediaVersion, Message, Panel, Project, Prop, Scene, Storyboard
 from app.db.session import get_db
 from app.queue.dispatch import QueueUnavailable, dispatch_jobs
@@ -37,6 +37,8 @@ class ProjectCreate(BaseModel):
     video_model: str | None = None
     tts_profile: str | None = None
     tts_model: str | None = None
+    music_profile: str | None = None
+    music_model: str | None = None
 
 
 class ProjectPatch(BaseModel):
@@ -51,6 +53,8 @@ class ProjectPatch(BaseModel):
     video_model: str | None = None
     tts_profile: str | None = None
     tts_model: str | None = None
+    music_profile: str | None = None
+    music_model: str | None = None
 
 
 class ChatIn(BaseModel):
@@ -106,15 +110,33 @@ SLOT_FIELDS = {
     "image": ("image_provider", "image_model", IMAGE_PROFILES),
     "video": ("video_provider", "video_model", VIDEO_PROFILES),
     "tts": ("tts_profile", "tts_model", TTS_PROFILES),
+    "music": ("music_profile", "music_model", MUSIC_PROFILES),
 }
 ENGINE_FIELDS = tuple(field for pair in SLOT_FIELDS.values() for field in pair[:2])
 MODES = {mode.value for mode in ExecutionMode}
+
+
+def _ensure_versions(db: Session, project: Project) -> None:
+    """Give an existing picture a version row so the user can select it."""
+    from app.workflow.versions import remember
+
+    for row in project.characters:
+        remember(db, project, "character", row.id, "image", row.image_path)
+    for row in project.scenes:
+        remember(db, project, "scene", row.id, "image", row.image_path)
+    for row in project.objects:
+        remember(db, project, "object", row.id, "image", row.image_path)
+    for board in project.storyboards:
+        for panel in board.panels:
+            remember(db, project, "panel", panel.id, "still", panel.still_path)
+            remember(db, project, "panel", panel.id, "clip", panel.clip_path)
 
 
 def _get_project(db: Session, project_id: str) -> Project:
     project = db.get(Project, project_id)
     if project is None:
         raise HTTPException(404, "project not found")
+    _ensure_versions(db, project)
     return project
 
 

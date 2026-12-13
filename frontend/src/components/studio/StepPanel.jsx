@@ -16,18 +16,47 @@ function referenceChoices(project, step) {
   }
   if (step !== "world") {
     for (const row of project?.characters || []) {
-      if (row.image_url) choices.push({ token: `character:${row.id}`, label: `Person · ${row.name}`, url: row.image_url });
+      if (row.image_url) {
+        choices.push({
+          token: `character:${row.id}`,
+          label: `Person · ${row.name}`,
+          url: row.image_url,
+          versions: (row.versions || []).filter((version) => version.kind === "image"),
+        });
+      }
     }
     for (const row of project?.scenes || []) {
-      if (row.image_url) choices.push({ token: `scene:${row.id}`, label: `Place · ${row.name}`, url: row.image_url });
+      if (row.image_url) {
+        choices.push({
+          token: `scene:${row.id}`,
+          label: `Place · ${row.name}`,
+          url: row.image_url,
+          versions: (row.versions || []).filter((version) => version.kind === "image"),
+        });
+      }
     }
     for (const row of project?.objects || []) {
-      if (row.image_url) choices.push({ token: `object:${row.id}`, label: `Prop · ${row.name}`, url: row.image_url });
+      if (row.image_url) {
+        choices.push({
+          token: `object:${row.id}`,
+          label: `Prop · ${row.name}`,
+          url: row.image_url,
+          versions: (row.versions || []).filter((version) => version.kind === "image"),
+        });
+      }
     }
   }
   if (step === "shot_video") {
     for (const panel of project?.panels || []) {
-      if (panel.still_url) choices.push({ token: `panel:${panel.id}`, label: `Shot image ${panel.order}`, url: panel.still_url });
+      const versions = (panel.versions || []).filter((version) => version.kind === "still" || version.kind === "clip");
+      if (panel.still_url || versions.length) {
+        choices.push({
+          token: `panel:${panel.id}`,
+          label: `Shot image ${panel.order}`,
+          url: panel.still_url || versions.find((version) => version.current)?.url || versions[0]?.url,
+          versions,
+        });
+      }
     }
   }
   return choices;
@@ -42,6 +71,44 @@ function JobNote({ project, types }) {
   return <p className="whitespace-pre-wrap font-mono text-[11px] text-danger">{note}</p>;
 }
 
+function VersionChoices({ versions, onPreview, onUse }) {
+  const rows = versions || [];
+  if (!rows.length) return null;
+  return (
+    <div className="mt-1 flex gap-1 overflow-auto">
+      {rows.map((version, index) => (
+        <div key={version.id || `${version.path}-${index}`} className={version.current ? "border border-tungsten" : "border border-rule"}>
+          <button
+            type="button"
+            title={`Preview version ${index + 1}`}
+            onClick={() =>
+              onPreview?.({
+                url: version.url,
+                original_name: `Version ${index + 1}`,
+                object_uri: "",
+                versionId: version.id,
+                current: version.current,
+                versions: rows,
+              })
+            }
+          >
+            <img src={version.url} alt="" className="h-8 w-12 object-cover" />
+          </button>
+          {version.current ? (
+            <span className="block text-center font-mono text-[9px] text-tungsten">Current</span>
+          ) : (
+            version.id && (
+              <button type="button" className="block w-full font-mono text-[9px] text-tungsten" onClick={() => onUse?.(version.id)}>
+                Use
+              </button>
+            )
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function isPicture(asset) {
   if (!asset?.url) return false;
   if (isVideoUrl(asset.url) || isAudioUrl(asset.url)) return false;
@@ -49,7 +116,18 @@ function isPicture(asset) {
   return !type.startsWith("video/") && !type.startsWith("audio/");
 }
 
-function StepFiles({ step, project, allowReferences, onRender, onUpload, onPreview, onDelete, onRead, busy }) {
+function previewOf(choice) {
+  return {
+    url: choice.url,
+    original_name: choice.label,
+    object_uri: "",
+    versions: choice.versions || [],
+    versionId: (choice.versions || []).find((version) => version.current)?.id || "",
+    current: true,
+  };
+}
+
+function StepFiles({ step, project, allowReferences, onRender, onUpload, onPreview, onSelectVersion, onDelete, onRead, busy }) {
   const inputRef = useRef(null);
   const [failed, setFailed] = useState({});
   const [picked, setPicked] = useState("");
@@ -131,14 +209,28 @@ function StepFiles({ step, project, allowReferences, onRender, onUpload, onPrevi
         <div className="mt-3">
           <p className="m-0 font-mono text-[10px] uppercase tracking-wide text-mute">Reference pictures</p>
           <p className="mb-1 mt-1 text-[12px] text-mute">
-            Tick several pictures to use them. Leave them unticked for text only. Cloud providers need a public URL or the job stays text only and says so.
+            Tick several pictures to use them. Click a picture to preview it, then Use a version to make that file current. Leave them unticked for text only. Cloud providers need a public URL or the job stays text only and says so.
           </p>
           {choices.length === 0 && <p className="text-[12px] text-mute">No pictures to use yet.</p>}
           {choices.map((choice) => (
-            <label key={choice.token} className="mt-1 flex items-center gap-2 text-[12px]">
-              <input type="checkbox" checked={selected.has(choice.token)} onChange={() => toggle(choice.token)} />
-              <span className="truncate">{choice.label}</span>
-            </label>
+            <div key={choice.token} className="mt-2 flex items-start gap-2">
+              <input
+                type="checkbox"
+                className="mt-3"
+                checked={selected.has(choice.token)}
+                onChange={() => toggle(choice.token)}
+                aria-label={`Use ${choice.label}`}
+              />
+              <button type="button" className="shrink-0" onClick={() => onPreview(previewOf(choice))} title={`Preview ${choice.label}`}>
+                <img src={choice.url} alt="" className="h-12 w-16 bg-black object-cover" />
+              </button>
+              <div className="min-w-0 flex-1">
+                <button type="button" className="truncate text-left text-[12px]" onClick={() => onPreview(previewOf(choice))}>
+                  {choice.label}
+                </button>
+                <VersionChoices versions={choice.versions} onPreview={onPreview} onUse={onSelectVersion} />
+              </div>
+            </div>
           ))}
         </div>
       )}
@@ -176,6 +268,7 @@ export function StepPanel({
   onDuration,
   onUpload,
   onPreview,
+  onSelectVersion,
   card,
   onPatchCard,
   onCreateCard,
@@ -251,7 +344,7 @@ export function StepPanel({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="border-b border-rule px-4 py-3">
+      <div className="min-h-0 flex-1 overflow-y-auto border-b border-rule px-4 py-3">
         <p className="m-0 font-mono text-[11px] uppercase tracking-[0.12em] text-mute">{page.label}</p>
         <p className="mb-0 mt-1 text-[13px] text-print">{page.blurb}</p>
         {page.settings === "image" && (
@@ -367,6 +460,34 @@ export function StepPanel({
         )}
         {page.settings === "music" && (
           <div className="mt-3 space-y-1.5">
+            <Textarea
+              key={render.music_prompt || "music-prompt"}
+              defaultValue={render.music_prompt || ""}
+              aria-label="Music prompt"
+              placeholder="Instrumental score prompt, for example: rainy night, low strings, no vocals"
+              disabled={busy}
+              className="min-h-16"
+              onBlur={(event) => onRender({ music_prompt: event.target.value.trim() })}
+            />
+            <Setting
+              label="Vocals"
+              value={render.music_instrumental || "true"}
+              options={[
+                { value: "true", label: "Instrumental" },
+                { value: "false", label: "With vocals" },
+              ]}
+              onChange={(music_instrumental) => onRender({ music_instrumental })}
+            />
+            <Setting
+              label="Version"
+              value={render.music_version || "V6"}
+              options={[
+                { value: "V6", label: "Suno V6" },
+                { value: "V6_MINI", label: "Suno V6 mini" },
+                { value: "V6_WILD", label: "Suno V6 wild" },
+              ]}
+              onChange={(music_version) => onRender({ music_version })}
+            />
             <Setting
               label="Length"
               value={render.music_duration || "30"}
@@ -388,6 +509,7 @@ export function StepPanel({
           onRender={onRender}
           onUpload={onUpload}
           onPreview={onPreview}
+          onSelectVersion={onSelectVersion}
           onDelete={onDeleteAsset}
           onRead={onRead}
           busy={busy}
@@ -463,25 +585,26 @@ export function StepPanel({
             )}
           </div>
         )}
-        <div className="mt-3 space-y-2">
-          {(page.jobs || []).map((job) => (
-            <div key={job.type}>
-              <Button
-                disabled={busy || !project || (job.needsShot && !selected)}
-                onClick={() => run(job)}
-              >
-                {job.label}
-              </Button>
-              <p className="mb-0 mt-1 text-[12px] text-mute">
-                {job.needsCard && card?.kind === job.needsCard ? `Uses ${card.name}'s prompt only.` : job.help}
-              </p>
-            </div>
-          ))}
-          <JobNote project={project} types={(page.jobs || []).map((job) => job.type)} />
-        </div>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-auto px-4 py-3">
+      <div className="shrink-0 space-y-2 border-b border-rule bg-panel px-4 py-2">
+        {(page.jobs || []).map((job) => (
+          <div key={job.type}>
+            <Button
+              disabled={busy || !project || (job.needsShot && !selected)}
+              onClick={() => run(job)}
+            >
+              {job.label}
+            </Button>
+            <p className="mb-0 mt-1 text-[12px] text-mute">
+              {job.needsCard && card?.kind === job.needsCard ? `Uses ${card.name}'s prompt only.` : job.help}
+            </p>
+          </div>
+        ))}
+        <JobNote project={project} types={(page.jobs || []).map((job) => job.type)} />
+      </div>
+
+      <div className="max-h-32 min-h-16 shrink-0 overflow-auto px-4 py-2">
         <p className="mb-2 font-mono text-[11px] uppercase tracking-[0.12em] text-mute">This step's chat</p>
         {messages.length === 0 && !pending && (
           <p className="text-[13px] text-mute">No messages on this step yet.</p>
@@ -503,12 +626,13 @@ export function StepPanel({
         <div ref={end} />
       </div>
 
-      <form className="border-t border-rule px-4 py-3" onSubmit={onSend}>
+      <form className="shrink-0 border-t border-rule px-4 py-2" onSubmit={onSend}>
         <Textarea
           value={draft}
           onChange={(event) => onDraft(event.target.value)}
           placeholder={page.id === "story" ? "Write the story…" : `Ask for a change on ${page.label}…`}
           disabled={!project || busy}
+          className="min-h-14"
         />
         <Button type="submit" variant="primary" className="mt-2" disabled={!project || busy || !draft.trim()}>
           {busy ? "Working…" : "Send"}

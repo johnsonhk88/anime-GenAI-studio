@@ -3,7 +3,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 
 export function Rail({ projects, project, mode, busy, onCreate, onOpen, onDelete }) {
   return (
-    <aside className="flex h-full flex-col overflow-hidden border-r border-rule bg-rail px-3.5 py-4">
+    <aside className="flex h-full min-h-0 flex-col overflow-hidden border-r border-rule bg-rail px-3.5 py-4">
       <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-tungsten">anime-GenAI-studio</p>
       <p className="mb-4 mt-1 text-[13px] text-mute">Anime → live action</p>
       <Button variant="primary" width="full" onClick={onCreate} disabled={busy}>

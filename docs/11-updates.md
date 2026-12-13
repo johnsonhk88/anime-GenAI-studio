@@ -102,8 +102,29 @@ Each API call logs method, path, status, and how long it took. A provider call a
 - `backend/app/main.py` — request middleware.
 - `backend/app/workflow/jobs.py`, `director.py`, `vision.py` — provider lines.
 
+## Music engine
+
+**Generate the music** calls a music engine. It does not save a silent file and call that success. Cloud mode defaults to reAPI. Hybrid and local stay on `none` until you pin `reapi`, so they do not spend credits by accident. Mock mode still writes silence. Restart uvicorn so Alembic adds `music_profile` and `music_model`.
+
+The Music page sends the prompt, length, instrumental switch, and Suno version. All of these post to `POST /v1/audio/generations` and poll `GET /v1/tasks/{id}`.
+
+| Wire id | reAPI card | What the button sends |
+|---------|------------|------------------------|
+| `suno-music` | Suno V6 | Instrumental score unless vocals are on. `style`, `title`, `duration` 10–60, `version` `V6` / `V6_MINI` / `V6_WILD`. Two takes. The first is current. |
+| `suno-sounds` | Suno, cheaper bed | Short looping bed from the prompt. |
+| `mureka-v9-song` | Mureka V9 | Style prompt plus lyrics. Instrumental mode sends an `[Instrumental]` lyric block. One song. |
+| `seed-audio-1-5-text-to-audio` | Seed Audio 1.5 | Text-to-audio. The API requires one quoted spoken line. If the prompt has none, a short cue is added. |
+
+Stem splitters, vocal removers, voice changers, and ASR are on the reAPI audio page, but they need an existing file. They are not this button. Speech 2.8 stays on the Voice engine.
+
+- `backend/app/services/music/client.py` — request shape per model, then download.
+- `backend/app/core/profiles.py` — `MUSIC_PROFILES`.
+- `backend/app/core/modes.py` — cloud music is `reapi`; hybrid and local are `none`.
+- `backend/alembic/versions/20261214_0006_music_engine.py` — project pins.
+- Engine bar **Music** row. `MUSIC_PROFILE` / `MUSIC_MODEL` override the mode default.
+
 ## Still not done
 
-- Background music is a silent file until a music model is connected. The chosen length is saved.
+- A local music model. Cloud music uses reAPI Suno. Hybrid and local stay on `none` until you pin `reapi`.
 - Image-to-image and image-to-video cannot reach reAPI until `S3_PUBLIC_BASE_URL` is a host reAPI can download.
 - There is no lock checkbox on a card yet.

@@ -44,9 +44,9 @@ People, places, props, and shots include `versions`: `{ id, kind, path, url, cur
 { "mode": "cloud", "image_provider": "reapi", "image_model": "gpt-image-2.5-flare" }
 ```
 
-Accepts `title`, `mode`, `render`, and any of `llm_profile`, `llm_model`, `image_provider`, `image_model`, `video_provider`, `video_model`, `tts_profile`, `tts_model`.
+Accepts `title`, `mode`, `render`, and any of `llm_profile`, `llm_model`, `image_provider`, `image_model`, `video_provider`, `video_model`, `tts_profile`, `tts_model`, `music_profile`, `music_model`.
 
-`render` may set `image_size`, `image_quality`, `video_resolution`, `video_aspect`, `voice_id`, `voice_speed`, `voice_emotion`, `voice_format`, `music_duration`, and `references`. `references` maps a step to tokens such as `asset:{id}` or `panel:{id}`. Unknown values return 422.
+`render` may set `image_size`, `image_quality`, `video_resolution`, `video_aspect`, `voice_id`, `voice_speed`, `voice_emotion`, `voice_format`, `music_duration`, `music_prompt`, `music_instrumental` (`true` or `false`), `music_version` (`V6`, `V6_MINI`, `V6_WILD`), and `references`. `references` maps a step to tokens such as `asset:{id}` or `panel:{id}`. Unknown values return 422.
 
 Uploads require `STORAGE_BACKEND=s3` and `step` (`story`, `world`, `shot_image`, `shot_video`, `voice`, `music`, or `final`). A file is stored for that step only.
 

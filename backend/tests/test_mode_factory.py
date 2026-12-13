@@ -22,6 +22,7 @@ class TestResolveSlots:
             "image": "vllm_omni",
             "video": "minimax_h3",
             "tts": "qwen3_tts",
+            "music": "none",
         }
 
     def test_cloud_mode(self):
@@ -31,6 +32,7 @@ class TestResolveSlots:
             "image": "reapi",
             "video": "reapi",
             "tts": "reapi",
+            "music": "reapi",
         }
 
     def test_hybrid_mode(self):
@@ -40,6 +42,7 @@ class TestResolveSlots:
             "image": "vllm_omni",
             "video": "minimax_h3",
             "tts": "qwen3_tts",
+            "music": "none",
         }
 
     def test_cloud_overrides_keep_openai_and_openrouter(self, monkeypatch):
@@ -52,6 +55,7 @@ class TestResolveSlots:
             "image": "gpt_image_2",
             "video": "seedance_2.5",
             "tts": "reapi",
+            "music": "reapi",
         }
 
     def test_hybrid_is_default_for_unknown(self):

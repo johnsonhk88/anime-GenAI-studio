@@ -2,7 +2,7 @@
 
 **Service layer.** anime-GenAI-studio ([08-workflow.md](08-workflow.md)) picks a project `mode`; these slots decide which engines jobs call.
 
-A **mode** is only a bundle of defaults. Each run has four slots: `llm`, `image`, `video`, `tts`. Any slot can be overridden without changing mode.
+A **mode** is only a bundle of defaults. Each run has five slots: `llm`, `image`, `video`, `tts`, `music`. Any slot can be overridden without changing mode.
 
 ```
 GET /health/slots
@@ -10,11 +10,11 @@ GET /health/slots
 
 ## Defaults
 
-| Mode | LLM | Image | Video | TTS |
-|------|-----|-------|-------|-----|
-| `local` | `lmstudio` | `vllm_omni` | `minimax_h3` | `qwen3_tts` |
-| `cloud` | `openrouter` | `reapi` | `reapi` | `reapi` |
-| `hybrid` | `openrouter` | `vllm_omni` | `minimax_h3` | `qwen3_tts` |
+| Mode | LLM | Image | Video | TTS | Music |
+|------|-----|-------|-------|-----|-------|
+| `local` | `lmstudio` | `vllm_omni` | `minimax_h3` | `qwen3_tts` | `none` |
+| `cloud` | `openrouter` | `reapi` | `reapi` | `reapi` | `reapi` (`suno-music`) |
+| `hybrid` | `openrouter` | `vllm_omni` | `minimax_h3` | `qwen3_tts` | `none` |
 
 Unknown mode strings fall back to **hybrid**.
 
@@ -26,7 +26,7 @@ The studio inspector can change the mode and pin a provider/model for each slot.
 
 Resolution order per slot:
 
-1. Project pin (`llm_profile`/`llm_model`, `image_provider`/`image_model`, `video_provider`/`video_model`, `tts_profile`/`tts_model`).
+1. Project pin (`llm_profile`/`llm_model`, `image_provider`/`image_model`, `video_provider`/`video_model`, `tts_profile`/`tts_model`, `music_profile`/`music_model`).
 2. Environment override.
 3. Mode default.
 
@@ -46,6 +46,8 @@ Set these in `backend/.env` (see [`.env.example`](../backend/.env.example)). Emp
 | `VIDEO_PROVIDER` | video | `reapi`, `gemini_omni`, `seedance_2.5`, `minimax_h3`, `ltx_2.5`, `veo` |
 | `TTS_PROFILE` | tts | `qwen3_tts`, `cosyvoice3`, `comfy_tts`, `reapi`, `openai_speech`, `none` |
 | `TTS_ENABLED` | tts on/off | `false` forces tts slot `none` |
+| `MUSIC_PROFILE` | music | `reapi`, `none` |
+| `MUSIC_MODEL` | music model | `suno-music`, `suno-sounds`, `mureka-v9-song`, `seed-audio-1-5-text-to-audio` |
 | `SEEDANCE_BACKEND` | Seedance transport | `openrouter` or `direct` |
 | `MOCK_PROVIDERS` | skip real HTTP | `true` / `false` |
 
@@ -58,7 +60,8 @@ Deprecated alias: `AGENT_MODEL=sglang:qwen-small` sets `LLM_PROFILE=sglang` and 
 | No network, JSON shapes | `MOCK_PROVIDERS=true` (any mode) |
 | Privacy, offline | `DEFAULT_MODE=local` |
 | Cheap LLM + local clips | `DEFAULT_MODE=hybrid` + `OPENROUTER_API_KEY` + MiniMax H3/LTX |
-| Paid cloud image/video/TTS | `DEFAULT_MODE=cloud` + OpenRouter (LLM) + `REAPI_API_KEY` |
+| Paid cloud image/video/voice/music | `DEFAULT_MODE=cloud` + OpenRouter (LLM) + `REAPI_API_KEY` |
+| Skip music | `MUSIC_PROFILE=none` |
 | OpenRouter Seedance clips | `VIDEO_PROVIDER=seedance_2.5` (`SEEDANCE_BACKEND=openrouter`) |
 | GPT Image 2 character sheets | `IMAGE_PROVIDER=gpt_image_2` (reference edits; cloud default is text-to-image) |
 | Skip voice-over | `TTS_PROFILE=none` or `TTS_ENABLED=false` |
@@ -70,6 +73,6 @@ Only **active** slots are validated.
 
 - `local` with defaults: no cloud keys (Strata still needs `STRATA_API_KEY` if you select it)
 - `hybrid` with defaults: `OPENROUTER_API_KEY` for the LLM only. Video is local `minimax_h3`. Set `IMAGE_PROVIDER=reapi` and `VIDEO_PROVIDER=reapi` only if you opt into paid stills/clips. `VIDEO_PROVIDER=seedance_2.5` opts into OpenRouter Seedance instead. `IMAGE_PROVIDER=nano_banana_2` / `VIDEO_PROVIDER=gemini_omni` opts into Google AI Studio.
-- `cloud` with defaults: `OPENROUTER_API_KEY` (LLM) + `REAPI_API_KEY` (image, video, and TTS). `REAPI_KEY` is accepted when `REAPI_API_KEY` is unset. Set `TTS_PROFILE=none` to drop voice-over. Google and OpenAI keys are only required if you override those slots.
+- `cloud` with defaults: `OPENROUTER_API_KEY` (LLM) + `REAPI_API_KEY` (image, video, voice, and music). `REAPI_KEY` is accepted when `REAPI_API_KEY` is unset. Set `TTS_PROFILE=none` to drop voice-over. Set `MUSIC_PROFILE=none` to drop the score. Google and OpenAI keys are only required if you override those slots.
 
 Startup prints a boxed error if a required key is missing.

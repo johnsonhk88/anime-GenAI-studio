@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from app.core.config import get_settings
 from app.core.modes import ExecutionMode, Slots, resolve_mode_slots
-from app.core.profiles import IMAGE_PROFILES, LLM_PROFILES, TTS_PROFILES, VIDEO_PROFILES
+from app.core.profiles import IMAGE_PROFILES, LLM_PROFILES, MUSIC_PROFILES, TTS_PROFILES, VIDEO_PROFILES
 
 
 def resolve_slots(mode: str) -> Slots:
@@ -16,6 +16,7 @@ def resolve_slots(mode: str) -> Slots:
         image=settings.image_provider,
         video=settings.video_provider,
         tts=tts_profile,
+        music=settings.music_profile,
     )
 
 
@@ -59,5 +60,6 @@ def known_profiles() -> dict[str, list[str]]:
         "image": sorted(IMAGE_PROFILES),
         "video": sorted(VIDEO_PROFILES),
         "tts": sorted(TTS_PROFILES),
+        "music": sorted(MUSIC_PROFILES),
         "modes": [m.value for m in ExecutionMode],
     }

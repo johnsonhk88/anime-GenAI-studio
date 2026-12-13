@@ -217,8 +217,11 @@ export default function App() {
   function onPreview(asset) {
     setPreview({
       url: asset.url,
-      name: asset.original_name || asset.kind,
-      objectUri: asset.object_uri || asset.storage_key,
+      name: asset.original_name || asset.kind || asset.name,
+      objectUri: asset.object_uri || asset.storage_key || "",
+      versionId: asset.versionId || "",
+      current: Boolean(asset.current),
+      versions: asset.versions || [],
     });
   }
 
@@ -384,7 +387,7 @@ export default function App() {
   }
 
   return (
-    <div className="grid h-full grid-cols-[240px_minmax(0,1fr)_340px] bg-stage text-print max-[1100px]:grid-cols-1 max-[1100px]:grid-rows-[auto_1fr_auto]">
+    <div className="grid h-full min-h-0 grid-cols-[220px_minmax(0,1fr)_minmax(300px,380px)] overflow-hidden bg-stage text-print max-[1100px]:grid-cols-1 max-[1100px]:grid-rows-[auto_minmax(0,1fr)_minmax(0,42vh)] max-[1100px]:overflow-auto">
       <Rail
         projects={projects}
         project={project}
@@ -395,7 +398,7 @@ export default function App() {
         onDelete={onDeleteProject}
       />
 
-      <section className="flex min-w-0 flex-col bg-stage">
+      <section className="flex min-h-0 min-w-0 flex-col overflow-hidden bg-stage">
         <header className="flex items-end justify-between gap-4 px-4 pb-1.5 pt-3.5">
           <div>
             <ProjectTitle project={project} onRename={onRename} />
@@ -415,6 +418,7 @@ export default function App() {
             </Button>
           ))}
         </nav>
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
         <StepPreview
           step={step}
           project={project}
@@ -426,6 +430,7 @@ export default function App() {
           onClearPreview={() => setPreview(null)}
           onPreview={onPreview}
         />
+        </div>
         {(step === "shot_image" || step === "shot_video") && (
           <ShotPicker
             panels={panels}
@@ -454,6 +459,7 @@ export default function App() {
         onDuration={onDuration}
         onUpload={onUpload}
         onPreview={onPreview}
+        onSelectVersion={onSelectVersion}
         card={card}
         onPatchCard={onPatchCard}
         onCreateCard={onCreateCard}

@@ -23,6 +23,7 @@ TTS_MODEL=speech-2.8-turbo
 | image | `POST /v1/images/generations` | `gpt-image-2.5-flare` |
 | video | `POST /v1/videos/generations` | `doubao-seedance-2.0-fast-face` |
 | TTS | `POST /v1/audio/generations` | `speech-2.8-turbo` |
+| music | `POST /v1/audio/generations` | `suno-music` |
 
 Page slugs are not wire ids. `gpt-image-2.5` is not a model id; Flare is `gpt-image-2.5-flare`. Seedance Fast is `doubao-seedance-2.0-fast-face`, not `seedance-2.0-fast`. Swap ids with `IMAGE_MODEL` / `VIDEO_MODEL` / `TTS_MODEL`. The client shapes the body by family:
 
@@ -33,6 +34,7 @@ Page slugs are not wire ids. `gpt-image-2.5` is not a model id; Flare is `gpt-im
 - Seedance — `resolution` lowercase, `duration` clamped to 4–30, aspect ratio in `size`, `generate_audio`
 - Wan — `resolution` uppercase (`480P`), `duration` 2–30, `content_filter: true`. Omitting resolution at the API bills 1080P, so the client always sends one.
 - `speech-2.8-*` — `voice_setting.voice_id`. Speaker names use `REAPI_TTS_VOICE`, or `REAPI_TTS_VOICE_MAP` as JSON. A value that already looks like `English_Trustworthy_Man` is sent as-is. `ref_audio` is not a clone on this model.
+- Music models on the same audio endpoint: `suno-music` (Suno V6 score, two takes), `suno-sounds` (short looping bed), `mureka-v9-song` (lyrics plus style), `seed-audio-1-5-text-to-audio` (needs one quoted spoken line; the client adds a short cue if the prompt has none). Stem splitters, vocal removers, and ASR are not the Generate button.
 
 Reference images must be public HTTP(S) URLs. Local storage cannot publish one, so clips fall back to text-to-video. Set `STORAGE_BACKEND=s3` and `S3_PUBLIC_BASE_URL` to send stored stills.
 

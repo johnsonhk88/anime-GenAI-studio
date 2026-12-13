@@ -4,7 +4,7 @@ Walk a short through seven named steps: **Story**, **Characters and places**, **
 
 > **Repo**: https://github.com/johnsonhk88/anime-GenAI-studio
 
-## Update — 13 December 2026
+## Update — 14 December 2026
 
 The old studio invented Hero, Shadow Spirit, and Key prop, and a new picture replaced the last one. That is gone.
 
@@ -18,11 +18,12 @@ The old studio invented Hero, Shadow Spirit, and Key prop, and a new picture rep
 | Delete project | One button in the rail removes the project rows and its objects. |
 | Read a picture | Image bytes go to the chat model. The reply can fill the story or the cards. It does not start a paid picture job. |
 | API trace | Each call logs method, path, status, and time. A provider call adds profile, model, task id, credits, and whether references were sent. Keys are not logged. |
-| Still limited | Music is a silent file. Cloud image-to-image and image-to-video stay text only until `S3_PUBLIC_BASE_URL` is a host the provider can download. |
+| Music engine | Cloud **Generate the music** calls reAPI `POST /audio/generations`. Models: `suno-music` (default score, two takes), `suno-sounds` (short bed), `mureka-v9-song`, `seed-audio-1-5-text-to-audio`. Instrumental by default. Hybrid and local stay on `none` until you pin `reapi`. Mock still writes silence. |
+| Still limited | Cloud image-to-image and image-to-video stay text only until `S3_PUBLIC_BASE_URL` is a host the provider can download. |
 
 Code-by-code detail: [docs/11-updates.md](docs/11-updates.md).
 
-**Status**: usable with mocks, and with cloud engines when keys are set. Music is still a silent file. Cloud image-to-image and image-to-video stay text only until `S3_PUBLIC_BASE_URL` is a host the provider can download. Two switches decide what runs: `MOCK_PROVIDERS=true` (dry run, no keys or GPUs) and `DEFAULT_MODE` (`local` / `cloud` / `hybrid`). `backend/.env.example` ships **live** (`MOCK_PROVIDERS=false`); for the first no-key run set it to `true` — see [Configuration](#configuration-env).
+**Status**: usable with mocks, and with cloud engines when keys are set. Cloud music is a real reAPI audio call. Hybrid and local music stay off until you pin `reapi`. Cloud image-to-image and image-to-video stay text only until `S3_PUBLIC_BASE_URL` is a host the provider can download. Two switches decide what runs: `MOCK_PROVIDERS=true` (dry run, no keys or GPUs) and `DEFAULT_MODE` (`local` / `cloud` / `hybrid`). `backend/.env.example` ships **live** (`MOCK_PROVIDERS=false`); for the first no-key run set it to `true` — see [Configuration](#configuration-env).
 
 ---
 
@@ -33,7 +34,7 @@ Code-by-code detail: [docs/11-updates.md](docs/11-updates.md).
 | **Studio (product)** | Seven named steps, per-card prompts, versioned pictures, per-step uploads | `frontend/` + `backend/app/api/` + `backend/app/workflow/` |
 | **Data** | Postgres (`DB_*`) + Alembic; object store local or S3/MinIO | `backend/app/db/` + `backend/app/services/storage/` |
 | **Queue** | Inline jobs, or Redis + BullMQ worker | `backend/app/queue/` |
-| **Engines** | OpenAI-compatible LLM, image, video, TTS, music stub | `backend/app/services/` + mode slots |
+| **Engines** | LLM, image, video, voice, and music (reAPI Suno, Mureka, Seed Audio) | `backend/app/services/` + mode slots |
 
 Chat and uploads write the **same** project. Regen is per asset (one shot, one VO line, new BGM), not one giant `/generate`.
 
@@ -45,7 +46,7 @@ Characters and places   (one prompt and one picture per person, place, and prop)
 Shot image → Shot video
         ↓
 Voice
-Music                       (silent file until a music model)
+Music                       (cloud: reAPI audio; hybrid/local: off until pinned)
         ↓
 Final film                  (picture + voice + ducked music)
 ```
@@ -133,18 +134,18 @@ Only the keys for **active** slots are validated at boot. A missing key stops uv
 
 Mode defaults:
 
-| Mode | LLM | Image | Video | TTS |
-|------|-----|-------|-------|-----|
-| **local** | LM Studio (`:1234`) | vLLM-Omni Qwen-Image (`:8091`) | MiniMax H3 (ComfyUI `:8188`) | Qwen3-TTS (`:8091`) |
-| **cloud** | OpenRouter | reAPI (GPT Image 2.5 Flare) | reAPI (Seedance 2.0 Fast) | reAPI (Speech 2.8 Turbo) |
-| **hybrid** (default) | OpenRouter (cheap LLM) | vLLM-Omni Qwen-Image | MiniMax H3 (local video) | Qwen3-TTS |
+| Mode | LLM | Image | Video | Voice | Music |
+|------|-----|-------|-------|-------|-------|
+| **local** | LM Studio (`:1234`) | vLLM-Omni Qwen-Image (`:8091`) | MiniMax H3 (ComfyUI `:8188`) | Qwen3-TTS (`:8091`) | off (`none`) |
+| **cloud** | OpenRouter | reAPI (GPT Image 2.5 Flare) | reAPI (Seedance 2.0 Fast) | reAPI (Speech 2.8 Turbo) | reAPI (`suno-music`) |
+| **hybrid** (default) | OpenRouter (cheap LLM) | vLLM-Omni Qwen-Image | MiniMax H3 (local video) | Qwen3-TTS | off until you pin `reapi` |
 
-**Why hybrid:** token APIs are cheap, clip APIs are not. Hybrid keeps chat/prompts in the cloud and renders pixels locally. Use `cloud` when you want reAPI stills/clips/VO and will pay for them. See [docs/02-modes-and-slots.md](docs/02-modes-and-slots.md).
+**Why hybrid:** token APIs are cheap, clip and music APIs are not. Hybrid keeps chat in the cloud and renders pixels locally. Music stays off until you pin `reapi`. Use `cloud` when you want reAPI stills, clips, voice, and music and will pay for them. See [docs/02-modes-and-slots.md](docs/02-modes-and-slots.md).
 
 ### How a run picks engines
 
 1. Each project stores its `mode` plus optional per-slot provider/model pins. New projects use the mode selected in the UI (or `DEFAULT_MODE` when the API is called without one).
-2. For a slot with no project pin, env overrides beat the mode default: `LLM_PROFILE`, `IMAGE_PROVIDER`, `VIDEO_PROVIDER`, `TTS_PROFILE`. Empty = mode default.
+2. For a slot with no project pin, env overrides beat the mode default: `LLM_PROFILE`, `IMAGE_PROVIDER`, `VIDEO_PROVIDER`, `TTS_PROFILE`, `MUSIC_PROFILE`. Empty = mode default.
 3. A project pin beats both. Change it with `PATCH /api/projects/{id}`; changing `mode` clears the pins.
 4. `TTS_ENABLED=false` is the same as `TTS_PROFILE=none`.
 
@@ -289,8 +290,8 @@ docker-compose.yml            Postgres + Redis + MinIO (9100/9101)
 
 ## Roadmap
 
-- **Now**: seven named steps; per-card prompts; versioned pictures; read an upload; delete uploads and projects; API trace
-- **Next**: a real music model; a public object-store URL so cloud image-to-image and image-to-video can send references
+- **Now**: seven named steps; per-card prompts; versioned pictures; read an upload; delete uploads and projects; API trace; cloud music via reAPI Suno, Mureka, and Seed Audio
+- **Next**: a public object-store URL so cloud image-to-image and image-to-video can send references; a local music model
 - **Later**: card lock, auth, Docker app image
 
 ---

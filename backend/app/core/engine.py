@@ -5,27 +5,30 @@ from typing import Mapping
 
 from app.core.config import Settings, get_settings, profile_default_model
 from app.core.modes import MODE_CONFIGS, parse_mode
-from app.core.profiles import IMAGE_PROFILES, LLM_PROFILES, TTS_PROFILES, VIDEO_PROFILES
+from app.core.profiles import IMAGE_PROFILES, LLM_PROFILES, MUSIC_PROFILES, TTS_PROFILES, VIDEO_PROFILES
 
-KINDS = ("llm", "image", "video", "tts")
+KINDS = ("llm", "image", "video", "tts", "music")
 
 _PROFILE_FIELD = {
     "llm": "llm_profile",
     "image": "image_provider",
     "video": "video_provider",
     "tts": "tts_profile",
+    "music": "music_profile",
 }
 _MODEL_FIELD = {
     "llm": "llm_model",
     "image": "image_model",
     "video": "video_model",
     "tts": "tts_model",
+    "music": "music_model",
 }
 _CATALOG = {
     "llm": LLM_PROFILES,
     "image": IMAGE_PROFILES,
     "video": VIDEO_PROFILES,
     "tts": TTS_PROFILES,
+    "music": MUSIC_PROFILES,
 }
 
 
@@ -47,6 +50,7 @@ class Engine:
     image: EngineSlot
     video: EngineSlot
     tts: EngineSlot
+    music: EngineSlot
 
     def to_dict(self) -> dict:
         return {"mode": self.mode, **{kind: getattr(self, kind).to_dict() for kind in KINDS}}
@@ -60,6 +64,7 @@ def _env_profile(kind: str, settings: Settings) -> str:
         "image": "image_provider",
         "video": "video_provider",
         "tts": "tts_profile",
+        "music": "music_profile",
     }[kind]
     return (getattr(settings, attr) or "").strip()
 
@@ -72,6 +77,7 @@ def _env_model(kind: str, settings: Settings) -> str:
         "image": "image_model",
         "video": "video_model",
         "tts": "tts_model",
+        "music": "music_model",
     }[kind]
     return (getattr(settings, attr) or "").strip()
 

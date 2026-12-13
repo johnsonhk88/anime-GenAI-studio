@@ -3,7 +3,8 @@ import { StepPanel } from "./StepPanel.jsx";
 
 export function Inspector(props) {
   return (
-    <section className="flex h-full min-w-0 flex-col overflow-hidden border-l border-rule bg-panel">
+    <section className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden border-l border-rule bg-panel">
+      <div className="shrink-0">
       <EngineBar
         project={props.project}
         engines={props.engines}
@@ -13,6 +14,7 @@ export function Inspector(props) {
         onMode={props.onMode}
         onSlot={props.onSlot}
       />
+      </div>
       <StepPanel
         step={props.step}
         project={props.project}
@@ -28,6 +30,7 @@ export function Inspector(props) {
         onDuration={props.onDuration}
         onUpload={props.onUpload}
         onPreview={props.onPreview}
+        onSelectVersion={props.onSelectVersion}
         card={props.card}
         onPatchCard={props.onPatchCard}
         onCreateCard={props.onCreateCard}

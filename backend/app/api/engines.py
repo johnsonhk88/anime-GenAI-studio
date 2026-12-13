@@ -7,7 +7,7 @@ from fastapi import APIRouter, HTTPException, Query
 
 from app.core.config import get_settings, profile_api_key, profile_base_url
 from app.core.modes import MODE_CONFIGS, ExecutionMode
-from app.core.profiles import IMAGE_PROFILES, LLM_PROFILES, TTS_PROFILES, VIDEO_PROFILES
+from app.core.profiles import IMAGE_PROFILES, LLM_PROFILES, MUSIC_PROFILES, TTS_PROFILES, VIDEO_PROFILES
 from app.services.http import join_url
 from app.services.reapi.params import reapi_slot
 
@@ -18,6 +18,7 @@ CATALOGS = {
     "image": IMAGE_PROFILES,
     "video": VIDEO_PROFILES,
     "tts": TTS_PROFILES,
+    "music": MUSIC_PROFILES,
 }
 
 CURATED_MODELS = {
@@ -33,6 +34,12 @@ CURATED_MODELS = {
         "gemini-omni",
     ],
     ("tts", "reapi"): ["speech-2.8-turbo"],
+    ("music", "reapi"): [
+        "suno-music",
+        "suno-sounds",
+        "mureka-v9-song",
+        "seed-audio-1-5-text-to-audio",
+    ],
     ("image", "nano_banana_2"): [
         "gemini-3.1-flash-lite-image",
         "gemini-3.1-flash-image",
@@ -88,7 +95,7 @@ def _matches_kind(item: dict, kind: str, profile_id: str) -> bool:
     outputs = ((item.get("architecture") or {}).get("output_modalities")) or []
     if not outputs:
         return kind == "llm"
-    wanted = {"llm": "text", "image": "image", "video": "video", "tts": "audio"}.get(kind, "text")
+    wanted = {"llm": "text", "image": "image", "video": "video", "tts": "audio", "music": "audio"}.get(kind, "text")
     return wanted in outputs
 
 

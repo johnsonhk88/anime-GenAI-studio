@@ -13,6 +13,7 @@ from app.core.profiles import (
     IMAGE_PROFILES,
     LLM_PROFILES,
     SEEDANCE_BACKENDS,
+    MUSIC_PROFILES,
     TTS_PROFILES,
     VIDEO_PROFILES,
 )
@@ -44,6 +45,8 @@ class Settings(BaseSettings):
     tts_profile: Optional[str] = None
     tts_model: Optional[str] = None
     tts_enabled: bool = True
+    music_profile: Optional[str] = None
+    music_model: Optional[str] = None
 
     seedance_backend: str = "openrouter"
     seedance_base_url: Optional[str] = None
@@ -296,12 +299,14 @@ def _validate_settings(settings: Settings) -> None:
         image=settings.image_provider,
         video=settings.video_provider,
         tts=settings.tts_profile if settings.tts_enabled else "none",
+        music=settings.music_profile,
     )
     catalogs = (
         (slots.llm, LLM_PROFILES, "llm"),
         (slots.image, IMAGE_PROFILES, "image"),
         (slots.video, VIDEO_PROFILES, "video"),
         (slots.tts, TTS_PROFILES, "tts"),
+        (slots.music, MUSIC_PROFILES, "music"),
     )
     for profile_id, catalog, kind in catalogs:
         profile = catalog.get(profile_id)
@@ -449,7 +454,13 @@ def profile_base_url(kind: str, profile_id: str, settings: Settings | None = Non
     url = explicit.get(profile_id)
     if url:
         return url.rstrip("/")
-    catalogs = {"llm": LLM_PROFILES, "image": IMAGE_PROFILES, "video": VIDEO_PROFILES, "tts": TTS_PROFILES}
+    catalogs = {
+        "llm": LLM_PROFILES,
+        "image": IMAGE_PROFILES,
+        "video": VIDEO_PROFILES,
+        "tts": TTS_PROFILES,
+        "music": MUSIC_PROFILES,
+    }
     profile = catalogs[kind].get(profile_id)
     return (profile.default_base_url if profile else "").rstrip("/")
 
@@ -462,7 +473,13 @@ def profile_api_key(kind: str, profile_id: str, settings: Settings | None = None
         if settings.seedance_backend == "direct":
             return settings.seedance_api_key or os.environ.get("SEEDANCE_API_KEY")
         return _key_for_profile(settings, "OPENROUTER_API_KEY")
-    catalogs = {"llm": LLM_PROFILES, "image": IMAGE_PROFILES, "video": VIDEO_PROFILES, "tts": TTS_PROFILES}
+    catalogs = {
+        "llm": LLM_PROFILES,
+        "image": IMAGE_PROFILES,
+        "video": VIDEO_PROFILES,
+        "tts": TTS_PROFILES,
+        "music": MUSIC_PROFILES,
+    }
     profile = catalogs[kind].get(profile_id)
     if not profile:
         return None
@@ -471,7 +488,13 @@ def profile_api_key(kind: str, profile_id: str, settings: Settings | None = None
 
 def profile_default_model(kind: str, profile_id: str) -> str:
     """Provider default model, without any environment model override."""
-    catalogs = {"llm": LLM_PROFILES, "image": IMAGE_PROFILES, "video": VIDEO_PROFILES, "tts": TTS_PROFILES}
+    catalogs = {
+        "llm": LLM_PROFILES,
+        "image": IMAGE_PROFILES,
+        "video": VIDEO_PROFILES,
+        "tts": TTS_PROFILES,
+        "music": MUSIC_PROFILES,
+    }
     profile = catalogs.get(kind, {}).get(profile_id)
     return profile.default_model if profile else ""
 
@@ -483,9 +506,16 @@ def profile_model(kind: str, profile_id: str, settings: Settings | None = None) 
         "image": settings.image_model,
         "video": settings.video_model if profile_id != "seedance_2.5" else settings.video_model or settings.seedance_model,
         "tts": settings.tts_model,
+        "music": settings.music_model,
     }.get(kind)
     if override:
         return override
-    catalogs = {"llm": LLM_PROFILES, "image": IMAGE_PROFILES, "video": VIDEO_PROFILES, "tts": TTS_PROFILES}
+    catalogs = {
+        "llm": LLM_PROFILES,
+        "image": IMAGE_PROFILES,
+        "video": VIDEO_PROFILES,
+        "tts": TTS_PROFILES,
+        "music": MUSIC_PROFILES,
+    }
     profile = catalogs[kind].get(profile_id)
     return profile.default_model if profile else ""

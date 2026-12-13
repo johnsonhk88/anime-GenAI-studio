@@ -35,6 +35,8 @@ class Project(Base):
     video_model: Mapped[str] = mapped_column(String(200), default="")
     tts_profile: Mapped[str] = mapped_column(String(64), default="")
     tts_model: Mapped[str] = mapped_column(String(200), default="")
+    music_profile: Mapped[str] = mapped_column(String(64), default="")
+    music_model: Mapped[str] = mapped_column(String(200), default="")
     render: Mapped[dict | None] = mapped_column(JSON, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, onupdate=_now)

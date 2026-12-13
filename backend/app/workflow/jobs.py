@@ -279,7 +279,20 @@ def _regen_bgm(project: Project) -> dict:
     except (TypeError, ValueError):
         duration = cue.duration or 30
     cue.duration = duration
-    result = generate_bgm(cue.mood_prompt or project.brief, duration=duration, project_id=project.id)
+    prompt = (render.get("music_prompt") or cue.mood_prompt or project.brief or "").strip()
+    if prompt:
+        cue.mood_prompt = prompt
+    engine = project_engine(project)
+    result = generate_bgm(
+        prompt,
+        duration=duration,
+        project_id=project.id,
+        profile=engine.music.profile,
+        model=engine.music.model,
+        title=cue.name or "Score",
+        instrumental=str(render.get("music_instrumental") or "true") != "false",
+        version=render.get("music_version") or "V6",
+    )
     cue.audio_path = result.audio_path
     payload = result.to_dict()
     trace_result(payload)

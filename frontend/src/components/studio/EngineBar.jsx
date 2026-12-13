@@ -7,6 +7,7 @@ const KINDS = [
   { id: "image", label: "Image" },
   { id: "video", label: "Video" },
   { id: "tts", label: "Voice" },
+  { id: "music", label: "Music" },
 ];
 
 const FIELD = "w-full min-w-0 rounded-sm border border-rule bg-stage px-1.5 py-1 font-mono text-[10px] text-print outline-none focus:border-tungsten disabled:opacity-45";
@@ -128,12 +129,14 @@ const PROFILE_FIELD = {
   image: "image_provider",
   video: "video_provider",
   tts: "tts_profile",
+  music: "music_profile",
 };
 const MODEL_FIELD = {
   llm: "llm_model",
   image: "image_model",
   video: "video_model",
   tts: "tts_model",
+  music: "music_model",
 };
 
 export function EngineBar({ project, engines, mode, pins = {}, busy, onMode, onSlot }) {

@@ -11,6 +11,8 @@ FIELDS = (
     "video_model",
     "tts_profile",
     "tts_model",
+    "music_profile",
+    "music_model",
 )
 
 
