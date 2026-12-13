@@ -1,4 +1,70 @@
-export const VIEWS = ["board", "bible", "audio", "mix"];
+export const STEPS = [
+  {
+    id: "story",
+    label: "Story",
+    blurb: "Write what the short is about. The reply stays in this chat.",
+  },
+  {
+    id: "world",
+    label: "Characters and places",
+    blurb: "Name the people, locations, and props, then make a picture of each. This is not the shot picture.",
+    jobs: [
+      { type: "regen_character_still", label: "Make character pictures", help: "One picture for each person." },
+      { type: "regen_scene_still", label: "Make place pictures", help: "One picture for each location." },
+      { type: "regen_object_still", label: "Make prop pictures", help: "One picture for each object." },
+    ],
+  },
+  {
+    id: "shot_image",
+    label: "Shot image",
+    blurb: "Make one picture for the selected shot. This is the frame, not the video.",
+    settings: "image",
+    jobs: [
+      {
+        type: "regen_panel_still",
+        label: "Make this shot's picture",
+        help: "Uses the image size and quality on this page.",
+        needsShot: true,
+      },
+    ],
+  },
+  {
+    id: "shot_video",
+    label: "Shot video",
+    blurb: "Turn the selected shot into a short video. The picture stays on Shot image.",
+    settings: "video",
+    jobs: [
+      {
+        type: "regen_panel_clip",
+        label: "Make this shot's video",
+        help: "Uses the length, resolution, and shape on this page.",
+        needsShot: true,
+      },
+    ],
+  },
+  {
+    id: "voice",
+    label: "Voice",
+    blurb: "Write the spoken lines here, then generate the audio.",
+    jobs: [{ type: "regen_vo_audio", label: "Generate the spoken lines", help: "Speaks every line that has text." }],
+  },
+  {
+    id: "music",
+    label: "Music",
+    blurb: "Generate the background music for the short.",
+    jobs: [{ type: "regen_bgm", label: "Generate the music", help: "Writes the music bed. It is silent until a music model is connected." }],
+  },
+  {
+    id: "final",
+    label: "Final film",
+    blurb: "Combine the shot videos, spoken lines, and music into one film.",
+    jobs: [{ type: "mix", label: "Combine into the film", help: "Needs at least one shot video." }],
+  },
+];
+
+export function stepById(id) {
+  return STEPS.find((step) => step.id === id) || STEPS[0];
+}
 
 export const SLOT_FIELDS = {
   llm: ["llm_profile", "llm_model"],
@@ -20,22 +86,24 @@ export function pinsFromEngine(engine) {
   }
   return pins;
 }
-export const PIPELINE = ["brief", "bible", "still", "clip", "vo", "bgm", "mix"];
-
-export function pipelineState(project) {
+export function stepDone(project) {
   const panels = project?.panels || [];
-  const still =
-    [...(project?.characters || []), ...(project?.scenes || []), ...(project?.objects || [])].some((r) => r.image_url) ||
-    panels.some((p) => p.still_url);
   return {
-    brief: Boolean(project?.brief),
-    bible: (project?.characters || []).length > 0,
-    still,
-    clip: panels.some((p) => p.clip_url),
-    vo: (project?.vo_lines || []).some((v) => v.takes?.length),
-    bgm: (project?.music_cues || []).some((c) => c.audio_url),
-    mix: (project?.jobs || []).some((j) => j.type === "mix" && j.status === "done"),
+    story: Boolean(project?.brief),
+    world: (project?.characters || []).length > 0,
+    shot_image: panels.some((panel) => panel.still_url),
+    shot_video: panels.some((panel) => panel.clip_url && /\.(mp4|webm|mov)(\?|$)/i.test(panel.clip_url)),
+    voice: (project?.vo_lines || []).some((line) => line.takes?.length),
+    music: (project?.music_cues || []).some((cue) => cue.audio_url),
+    final: (project?.jobs || []).some((job) => job.type === "mix" && job.status === "done"),
   };
+}
+
+export function nextHint(project) {
+  const done = stepDone(project);
+  const pending = STEPS.find((step) => !done[step.id]);
+  if (!pending) return "Final film is ready. You can open any step.";
+  return `Next: ${pending.label}. ${pending.blurb}`;
 }
 
 export function kindForFile(file) {

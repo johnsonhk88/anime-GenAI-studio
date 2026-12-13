@@ -30,11 +30,9 @@ http://localhost:5173 — proxy `/api` and `/health` → API.
 
 ## Use
 
-1. **New project** (uses the mode selected in the inspector)
-2. **Engine** → pick mode, then pin LLM/image/video/voice provider and model
-3. Brief in **Director** (or drop a still on the stage)
-4. Filmstrip → **Generate still** / **Generate clip**
-5. **Regen VO** / **Regen BGM** / **Mix**
-6. Pipeline: brief → bible → still → clip → vo → bgm → mix
+1. **New project**
+2. Walk the steps: Story, Characters and places, Shot image, Shot video, Voice, Music, Final film
+3. Each step has its own chat, its own preview, and the action for that step
+4. Uploads go to the object store and can be previewed from the rail
 
 Uploads: `POST /api/projects/{id}/assets`. Preview: `/api/media/...`.

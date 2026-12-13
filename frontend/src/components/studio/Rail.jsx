@@ -4,7 +4,7 @@ import { Separator } from "@/components/ui/separator";
 
 import { AssetBin } from "./AssetBin.jsx";
 
-export function Rail({ projects, project, mode, busy, onCreate, onOpen, onUpload }) {
+export function Rail({ projects, project, mode, busy, onCreate, onOpen, onUpload, onPreview }) {
   return (
     <aside className="flex h-full flex-col overflow-hidden border-r border-rule bg-rail px-3.5 py-4">
       <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-tungsten">anime-GenAI-studio</p>
@@ -31,7 +31,7 @@ export function Rail({ projects, project, mode, busy, onCreate, onOpen, onUpload
         </ul>
       </ScrollArea>
       <Separator className="my-3" />
-      <AssetBin project={project} onUpload={onUpload} />
+      <AssetBin project={project} onUpload={onUpload} onPreview={onPreview} />
     </aside>
   );
 }

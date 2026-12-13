@@ -170,6 +170,7 @@ def _reapi_image(
     image_url: Optional[str],
     project_id: str,
     settings: Settings,
+    quality: Optional[str] = None,
 ) -> ImageResult:
     if not api_key:
         raise RuntimeError("REAPI_API_KEY or REAPI_KEY is required for reapi")
@@ -179,7 +180,7 @@ def _reapi_image(
         size=size,
         image_url=_public_or_original(image_url),
         resolution=settings.reapi_image_resolution,
-        quality=settings.reapi_image_quality,
+        quality=quality if quality is not None else settings.reapi_image_quality,
     )
     result = ReapiClient(
         profile_base_url("image", "reapi", settings),
@@ -268,6 +269,7 @@ class ImageClient:
         size: str = "1024x1024",
         image_url: Optional[str] = None,
         project_id: str = "shared",
+        quality: Optional[str] = None,
     ) -> ImageResult:
         require_profile(IMAGE_PROFILES, self.provider, "image")
         model = self.model or profile_model("image", self.provider, self.settings)
@@ -283,6 +285,7 @@ class ImageClient:
                 image_url=image_url,
                 project_id=project_id,
                 settings=self.settings,
+                quality=quality,
             )
         if self.provider in ("vllm_omni", "sglang_diffusion"):
             return _openai_images(

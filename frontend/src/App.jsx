@@ -1,14 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 
 import { api, jobsPending } from "./api.js";
-import { AudioBoard, BibleGrid, MixBoard } from "./components/studio/Boards.jsx";
 import { Inspector } from "./components/studio/Inspector.jsx";
-import { Pipeline } from "./components/studio/Pipeline.jsx";
-import { PreviewStage } from "./components/studio/PreviewStage.jsx";
 import { Rail } from "./components/studio/Rail.jsx";
-import { ShotStrip } from "./components/studio/ShotStrip.jsx";
+import { ShotPicker, StepPreview } from "./components/studio/StepPreview.jsx";
 import { Button } from "./components/ui/button.jsx";
-import { EMPTY_PINS, kindForFile, pinsFromEngine, pipelineState, SLOT_FIELDS, VIEWS } from "./lib/pipeline.js";
+import { EMPTY_PINS, kindForFile, nextHint, pinsFromEngine, SLOT_FIELDS, STEPS, stepDone } from "./lib/pipeline.js";
 
 function ProjectTitle({ project, onRename }) {
   const [text, setText] = useState(project?.title || "");
@@ -55,8 +52,10 @@ export default function App() {
   const [engines, setEngines] = useState(null);
   const [mode, setMode] = useState("");
   const [pins, setPins] = useState(EMPTY_PINS);
-  const [view, setView] = useState("board");
-  const [draft, setDraft] = useState("");
+  const [step, setStep] = useState("story");
+  const [drafts, setDrafts] = useState({});
+  const [pending, setPending] = useState("");
+  const [preview, setPreview] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [selectedId, setSelectedId] = useState("");
@@ -64,7 +63,8 @@ export default function App() {
 
   const panels = project?.panels || [];
   const selected = panels.find((p) => p.id === selectedId) || panels[0] || null;
-  const steps = pipelineState(project);
+  const done = stepDone(project);
+  const draft = drafts[step] || "";
 
   async function followJobs(id, snapshot) {
     const token = ++pollRef.current;
@@ -124,8 +124,8 @@ export default function App() {
       setMode(created.mode || "hybrid");
       setPins(pinsFromEngine(created.engine));
       setSelectedId("");
-      setDraft("Dark-fantasy 30s short: scarred swordsman vs temple spirit, rain, 16:9.");
-      setView("board");
+      setDrafts((current) => ({ ...current, story: "Dark-fantasy 30s short: scarred swordsman vs temple spirit, rain, 16:9." }));
+      setStep("story");
     } catch (e) {
       setError(e.message);
     } finally {
@@ -170,21 +170,52 @@ export default function App() {
     if (project) patchProject(body);
   }
 
-  async function onSend(e) {
-    e?.preventDefault?.();
+  function onDraft(value) {
+    setDrafts((current) => ({ ...current, [step]: value }));
+  }
+
+  async function onSend(event) {
+    event?.preventDefault?.();
     if (!project || !draft.trim()) return;
+    const content = draft.trim();
+    setPending(content);
+    onDraft("");
     setBusy(true);
     setError("");
     try {
-      const result = await api.chat(project.id, draft.trim());
-      setDraft("");
+      const result = await api.chat(project.id, content, step);
+      setPending("");
       await refreshList();
       followJobs(project.id, result.project).catch((err) => setError(err.message));
     } catch (err) {
+      setPending("");
       setError(err.message);
     } finally {
       setBusy(false);
     }
+  }
+
+  function onRender(patch) {
+    if (!project) return;
+    patchProject({ render: { ...(project.render || {}), ...patch } });
+  }
+
+  function onDuration(duration) {
+    if (!project || !selected || Number.isNaN(duration)) return;
+    setBusy(true);
+    api
+      .patchPanel(project.id, selected.id, { duration })
+      .then(setProject)
+      .catch((err) => setError(err.message))
+      .finally(() => setBusy(false));
+  }
+
+  function onPreview(asset) {
+    setPreview({
+      url: asset.url,
+      name: asset.original_name || asset.kind,
+      objectUri: asset.object_uri || asset.storage_key,
+    });
   }
 
   async function runJob(type, targetId = "") {
@@ -225,6 +256,7 @@ export default function App() {
         onCreate={onCreate}
         onOpen={openProject}
         onUpload={onUpload}
+        onPreview={onPreview}
       />
 
       <section className="flex min-w-0 flex-col bg-stage">
@@ -237,20 +269,31 @@ export default function App() {
               </p>
             )}
           </div>
-          <nav className="flex gap-1.5">
-            {VIEWS.map((v) => (
-              <Button key={v} variant={view === v ? "active" : "default"} onClick={() => setView(v)}>
-                {v}
-              </Button>
-            ))}
-          </nav>
+          <p className="mb-0 max-w-md text-right font-mono text-[10px] text-mute">{project ? nextHint(project) : "Start at Story."}</p>
         </header>
-        <Pipeline steps={steps} />
-        <PreviewStage project={project} view={view} selected={selected} busy={busy} onUpload={onUpload} />
-        {view === "board" && <ShotStrip panels={panels} selectedId={selected?.id} onSelect={setSelectedId} />}
-        {view === "bible" && <BibleGrid project={project} />}
-        {view === "audio" && <AudioBoard project={project} />}
-        {view === "mix" && <MixBoard project={project} />}
+        <nav className="flex gap-1 overflow-auto px-4 pb-2">
+          {STEPS.map((item) => (
+            <Button key={item.id} variant={step === item.id ? "active" : "default"} onClick={() => setStep(item.id)}>
+              {done[item.id] ? "● " : ""}
+              {item.label}
+            </Button>
+          ))}
+        </nav>
+        <StepPreview
+          step={step}
+          project={project}
+          selected={selected}
+          preview={preview}
+          onClearPreview={() => setPreview(null)}
+        />
+        {(step === "shot_image" || step === "shot_video") && (
+          <ShotPicker
+            panels={panels}
+            selectedId={selected?.id}
+            onSelect={setSelectedId}
+            mode={step === "shot_video" ? "video" : "image"}
+          />
+        )}
       </section>
 
       <Inspector
@@ -261,10 +304,14 @@ export default function App() {
         pins={pins}
         busy={busy}
         error={error}
+        step={step}
         draft={draft}
-        onDraft={setDraft}
+        pending={pending}
+        onDraft={onDraft}
         onSend={onSend}
         onJob={runJob}
+        onRender={onRender}
+        onDuration={onDuration}
         onMode={onMode}
         onSlot={onSlot}
       />

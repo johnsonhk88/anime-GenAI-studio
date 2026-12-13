@@ -16,7 +16,8 @@ from app.services.storage.store import media_url
 from app.workflow.actions import apply_actions
 from app.workflow.director import plan_actions
 from app.workflow.engine import project_engine
-from app.workflow.serialize import job_payload, project_payload
+from app.workflow.render import STEPS, merge_render
+from app.workflow.serialize import job_payload, object_uri, project_payload
 
 MAX_UPLOAD_BYTES = 100 * 1024 * 1024
 
@@ -40,6 +41,7 @@ class ProjectCreate(BaseModel):
 class ProjectPatch(BaseModel):
     title: str | None = None
     mode: str | None = None
+    render: dict | None = None
     llm_profile: str | None = None
     llm_model: str | None = None
     image_provider: str | None = None
@@ -52,6 +54,11 @@ class ProjectPatch(BaseModel):
 
 class ChatIn(BaseModel):
     content: str
+    step: str = "story"
+
+
+class PanelPatch(BaseModel):
+    duration: float | None = None
 
 
 class JobIn(BaseModel):
@@ -138,6 +145,12 @@ def patch_project(project_id: str, body: ProjectPatch, db: Session = Depends(get
     project = _get_project(db, project_id)
     provided = body.model_fields_set
 
+    if "render" in provided:
+        try:
+            project.render = merge_render(project.render, body.render or {})
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+
     if "title" in provided:
         title = (body.title or "").strip()
         if not title:
@@ -169,10 +182,19 @@ async def _dispatch(db: Session, jobs: list[Job]) -> None:
 async def post_message(project_id: str, body: ChatIn, db: Session = Depends(get_db)):
     project = _get_project(db, project_id)
     conv = _conversation(db, project)
-    user_msg = Message(conversation_id=conv.id, role="user", content=body.content)
+    step = (body.step or "story").strip()
+    if step not in STEPS:
+        raise HTTPException(422, f"unknown step '{body.step}'")
+    user_msg = Message(conversation_id=conv.id, role="user", content=body.content, step=step)
     db.add(user_msg)
     db.flush()
     empty = not project.characters and not project.scenes and not project.brief
+    if empty and step != "story":
+        note = "Write the story on the Story step first."
+        assistant = Message(conversation_id=conv.id, role="assistant", content=note, step=step)
+        db.add(assistant)
+        db.flush()
+        return {"message": {"role": "assistant", "content": note, "actions": [], "step": step}, "project": project_payload(project)}
     engine = project_engine(project)
     actions = plan_actions(
         body.content,
@@ -196,11 +218,30 @@ async def post_message(project_id: str, body: ChatIn, db: Session = Depends(get_
         role="assistant",
         content=summary,
         actions=actions,
+        step=step,
     )
     db.add(assistant)
     db.flush()
     await _dispatch(db, jobs)
-    return {"message": {"role": "assistant", "content": summary, "actions": actions}, "project": project_payload(project)}
+    return {
+        "message": {"role": "assistant", "content": summary, "actions": actions, "step": step},
+        "project": project_payload(project),
+    }
+
+
+@router.patch("/projects/{project_id}/panels/{panel_id}")
+def patch_panel(project_id: str, panel_id: str, body: PanelPatch, db: Session = Depends(get_db)):
+    project = _get_project(db, project_id)
+    panel = next((item for board in project.storyboards for item in board.panels if item.id == panel_id), None)
+    if panel is None:
+        raise HTTPException(404, "shot not found")
+    if body.duration is None:
+        raise HTTPException(422, "duration is required")
+    if body.duration < 4 or body.duration > 15:
+        raise HTTPException(422, "duration must be 4-15 seconds")
+    panel.duration = float(body.duration)
+    db.flush()
+    return project_payload(project)
 
 
 @router.post("/projects/{project_id}/jobs")
@@ -229,6 +270,8 @@ async def upload_asset(
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
 ):
+    if get_settings().storage_backend != "s3":
+        raise HTTPException(400, "Uploads require object storage. Set STORAGE_BACKEND=s3.")
     project = _get_project(db, project_id)
     data = await file.read()
     if len(data) > MAX_UPLOAD_BYTES:
@@ -264,6 +307,7 @@ async def upload_asset(
             "content_type": asset.content_type,
             "size_bytes": asset.size_bytes,
             "original_name": asset.original_name,
+            "object_uri": object_uri(asset.storage_key),
             "url": media_url(asset.storage_key),
         },
         "project": project_payload(project),

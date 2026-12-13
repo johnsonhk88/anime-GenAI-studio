@@ -1,8 +1,19 @@
 from __future__ import annotations
 
 from app.db.models import Job, Project
+from app.core.config import get_settings
 from app.services.storage.store import media_url
 from app.workflow.engine import project_engine
+from app.workflow.render import project_render
+
+
+def object_uri(key: str | None) -> str:
+    if not key:
+        return ""
+    settings = get_settings()
+    if settings.storage_backend == "s3":
+        return f"s3://{settings.s3_bucket}/{key.lstrip('/')}"
+    return key
 
 
 def job_payload(job: Job) -> dict:
@@ -62,6 +73,7 @@ def project_payload(project: Project) -> dict:
                 "id": m.id,
                 "role": m.role,
                 "content": m.content,
+                "step": m.step or "story",
                 "actions": m.actions or [],
                 "created_at": m.created_at.isoformat() if m.created_at else None,
             }
@@ -74,6 +86,7 @@ def project_payload(project: Project) -> dict:
         "status": project.status,
         "brief": project.brief,
         "engine": project_engine(project).to_dict(),
+        "render": project_render(project),
         "characters": [_row(c) for c in project.characters],
         "scenes": [_row(s) for s in project.scenes],
         "objects": [_row(o) for o in project.objects],
@@ -123,6 +136,7 @@ def project_payload(project: Project) -> dict:
                 "content_type": a.content_type,
                 "size_bytes": a.size_bytes,
                 "original_name": a.original_name,
+                "object_uri": object_uri(a.storage_key or a.path),
                 "url": media_url(a.storage_key or a.path),
             }
             for a in project.assets

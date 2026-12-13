@@ -7,6 +7,7 @@ from app.services.mode_factory import is_mock
 from app.services.music.client import generate_bgm
 from app.services.storage.store import media_url
 from app.workflow.engine import project_engine
+from app.workflow.render import project_render
 from app.workflow.serialize import project_payload
 
 KNOWN_JOBS = {
@@ -113,6 +114,22 @@ def _filter(rows, target_id: str):
     return matched
 
 
+def _still(prompt: str, project: Project) -> dict:
+    engine = project_engine(project)
+    render = project_render(project)
+    from app.agents.tools.reference import generate_reference_image
+
+    return generate_reference_image(
+        prompt,
+        mode=engine.mode,
+        project_id=project.id,
+        provider=engine.image.profile,
+        model=engine.image.model,
+        size=render["image_size"],
+        quality=render["image_quality"] or None,
+    )
+
+
 def _panels(project: Project, target_id: str = "") -> list[Panel]:
     if not project.storyboards:
         return []
@@ -166,19 +183,10 @@ def _regen_bgm(project: Project) -> dict:
 
 
 def _regen_stills(rows, kind: str, project: Project, target_id: str = "") -> dict:
-    from app.agents.tools.reference import generate_reference_image
-
     outputs = []
-    engine = project_engine(project)
     for row in _filter(rows, target_id):
         prompt = row.prompt or row.name
-        result = generate_reference_image(
-            prompt,
-            mode=engine.mode,
-            project_id=project.id,
-            provider=engine.image.profile,
-            model=engine.image.model,
-        )
+        result = _still(prompt, project)
         row.image_path = result.get("image_path") or ""
         outputs.append(
             {
@@ -193,19 +201,10 @@ def _regen_stills(rows, kind: str, project: Project, target_id: str = "") -> dic
 
 
 def _regen_panel_still(project: Project, target_id: str = "") -> dict:
-    from app.agents.tools.reference import generate_reference_image
-
     outputs = []
-    engine = project_engine(project)
     for panel in _panels(project, target_id):
         prompt = panel.prompt or panel.caption or f"shot {panel.order}"
-        result = generate_reference_image(
-            prompt,
-            mode=engine.mode,
-            project_id=project.id,
-            provider=engine.image.profile,
-            model=engine.image.model,
-        )
+        result = _still(prompt, project)
         panel.still_path = result.get("image_path") or ""
         outputs.append(
             {
@@ -219,7 +218,6 @@ def _regen_panel_still(project: Project, target_id: str = "") -> dict:
 
 
 def _regen_panel_clip(project: Project, target_id: str = "") -> dict:
-    from app.agents.tools.reference import generate_reference_image
     from app.agents.tools.video_generation import generate_video_clip
 
     outputs = []
@@ -227,13 +225,7 @@ def _regen_panel_clip(project: Project, target_id: str = "") -> dict:
     for panel in _panels(project, target_id):
         prompt = panel.prompt or panel.caption or f"shot {panel.order}"
         if not panel.still_path:
-            still = generate_reference_image(
-                prompt,
-                mode=engine.mode,
-                project_id=project.id,
-                provider=engine.image.profile,
-                model=engine.image.model,
-            )
+            still = _still(prompt, project)
             panel.still_path = still.get("image_path") or ""
         if is_mock():
             panel.clip_path = panel.still_path
@@ -244,8 +236,14 @@ def _regen_panel_clip(project: Project, target_id: str = "") -> dict:
             }
         else:
             refs = [panel.still_path] if panel.still_path else []
+            render = project_render(project)
             clip = generate_video_clip(
-                {"description": prompt, "duration_seconds": panel.duration or 4.5},
+                {
+                    "description": prompt,
+                    "duration_seconds": panel.duration or 4.5,
+                    "resolution": render["video_resolution"],
+                    "aspect_ratio": render["video_aspect"],
+                },
                 reference_images=refs,
                 character_designs=[{"name": n} for n in (panel.character_names or [])],
                 mode=engine.mode,

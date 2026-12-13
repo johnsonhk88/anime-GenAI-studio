@@ -56,6 +56,8 @@ def generate_video_clip(
             provider=provider,
             model=model,
             duration=float(duration or 8),
+            resolution=shot_plan.get("resolution") or "720p",
+            aspect_ratio=shot_plan.get("aspect_ratio") or "16:9",
             image_urls=list(reference_images or []),
             project_id=project_id,
         )

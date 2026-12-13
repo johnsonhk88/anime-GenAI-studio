@@ -7,6 +7,8 @@ def generate_reference_image(
     project_id: str = "shared",
     provider: str | None = None,
     model: str | None = None,
+    size: str = "1024x1024",
+    quality: str | None = None,
 ) -> dict:
     """Generate a reference image using the configured image generation provider.
 
@@ -49,6 +51,8 @@ def generate_reference_image(
             mode=mode,
             provider=provider,
             model=model,
+            size=size,
+            quality=quality or None,
             project_id=project_id,
         ).to_dict()
     except Exception as extra:

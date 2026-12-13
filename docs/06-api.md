@@ -42,7 +42,9 @@ Media fields include both storage keys (`image_path`, `clip_path`, `audio_path`)
 { "mode": "cloud", "image_provider": "reapi", "image_model": "gpt-image-2.5-flare" }
 ```
 
-Accepts `title`, `mode`, and any of `llm_profile`, `llm_model`, `image_provider`, `image_model`, `video_provider`, `video_model`, `tts_profile`, `tts_model`.
+Accepts `title`, `mode`, `render`, and any of `llm_profile`, `llm_model`, `image_provider`, `image_model`, `video_provider`, `video_model`, `tts_profile`, `tts_model`.
+
+`render` may set `image_size`, `image_quality`, `video_resolution`, and `video_aspect`. Unknown values return 422.
 
 - `title` renames the project. Blank is 422. It does not clear engine pins.
 
@@ -64,8 +66,10 @@ OpenAI-compatible providers (OpenRouter, local engines, OpenAI) are listed from 
 ### `POST /api/projects/{id}/messages`
 
 ```json
-{ "content": "Dark-fantasy 30s short, scarred swordsman vs temple spirit." }
+{ "content": "Dark-fantasy 30s short, scarred swordsman vs temple spirit.", "step": "story" }
 ```
+
+`step` is `story`, `world`, `shot_image`, `shot_video`, `voice`, `music`, or `final`. The user and assistant lines are stored on that step, so each page has its own chat. A message on any step except `story` is refused until the story exists.
 
 Stores the user line, runs the director, applies actions, then **runs or queues jobs** (`QUEUE_BACKEND=inline` vs `bullmq`). Returns `{ message, project }`.
 

@@ -70,7 +70,27 @@ class TestWorkflowApi:
         ).json()
         assert fetched["job"]["status"] == "done"
 
-    def test_upload_and_media(self, test_client):
+    def test_upload_requires_object_store(self, test_client):
+        project = test_client.post("/api/projects", json={"title": "Upload"}).json()
+        resp = test_client.post(
+            f"/api/projects/{project['id']}/assets?kind=source_still",
+            files={"file": ("hero.png", b"\x89PNG\r\n\x1a\n" + b"x" * 16, "image/png")},
+        )
+        assert resp.status_code == 400
+        assert "object storage" in resp.text
+
+    def test_upload_and_media(self, test_client, monkeypatch, tmp_path):
+        monkeypatch.setenv("STORAGE_BACKEND", "s3")
+        monkeypatch.setenv("S3_BUCKET", "anime-workflow")
+        monkeypatch.setenv("S3_ACCESS_KEY", "minio")
+        monkeypatch.setenv("S3_SECRET_KEY", "minio12345")
+        from app.core.config import reset_settings
+        from app.services.storage.local import LocalStore
+
+        reset_settings()
+        local = LocalStore(tmp_path / "objects")
+        monkeypatch.setattr("app.services.storage.store.get_store", lambda: local)
+        monkeypatch.setattr("app.api.media.get_store", lambda: local)
         project = test_client.post("/api/projects", json={"title": "Upload"}).json()
         resp = test_client.post(
             f"/api/projects/{project['id']}/assets?kind=source_still",
@@ -80,6 +100,7 @@ class TestWorkflowApi:
         asset = resp.json()["asset"]
         assert asset["kind"] == "source_still"
         assert asset["url"].startswith("/api/media/")
+        assert asset["object_uri"].startswith("s3://anime-workflow/")
         fetched = test_client.get(asset["url"])
         assert fetched.status_code == 200
         assert fetched.content.startswith(b"\x89PNG")
@@ -194,6 +215,29 @@ class TestWorkflowApi:
         assert models.status_code == 200
         assert models.json()["models"] == ["gpt-image-2.5-flare"]
         assert models.json()["source"] == "curated"
+
+    def test_step_chat_and_render_settings(self, test_client):
+        project = test_client.post("/api/projects", json={"title": "Steps"}).json()
+        early = test_client.post(
+            f"/api/projects/{project['id']}/messages",
+            json={"content": "Make a picture", "step": "shot_image"},
+        )
+        assert early.status_code == 200
+        assert "Story step" in early.json()["message"]["content"]
+        assert early.json()["project"]["characters"] == []
+
+        rendered = test_client.patch(
+            f"/api/projects/{project['id']}",
+            json={"render": {"image_size": "1536x1024", "video_resolution": "480p", "video_aspect": "9:16"}},
+        )
+        assert rendered.status_code == 200
+        assert rendered.json()["render"]["image_size"] == "1536x1024"
+        assert rendered.json()["render"]["video_resolution"] == "480p"
+        bad = test_client.patch(
+            f"/api/projects/{project['id']}",
+            json={"render": {"video_resolution": "8k"}},
+        )
+        assert bad.status_code == 422
 
     def test_rename_project(self, test_client):
         project = test_client.post("/api/projects", json={"title": "New short"}).json()
