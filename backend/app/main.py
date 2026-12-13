@@ -1,9 +1,12 @@
 import sys
+import time
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
+
+from app.core.trace import configure_trace, safe_path, trace_api
 
 from app.agents.graph import create_pipeline_agent
 from app.api.engines import router as engines_router
@@ -27,6 +30,7 @@ async def lifespan(app: FastAPI):
     from app.core.config import ConfigurationError
     from app.db.session import init_db
 
+    configure_trace()
     init_db()
     try:
         pipeline_agent = create_pipeline_agent()
@@ -47,6 +51,18 @@ app.add_middleware(
 app.include_router(projects_router)
 app.include_router(engines_router)
 app.include_router(media_router)
+
+
+@app.middleware("http")
+async def trace_requests(request, call_next):
+    started = time.perf_counter()
+    status = 500
+    try:
+        response = await call_next(request)
+        status = response.status_code
+        return response
+    finally:
+        trace_api(request.method, safe_path(request.url.path), status, (time.perf_counter() - started) * 1000)
 
 
 @app.get("/health")

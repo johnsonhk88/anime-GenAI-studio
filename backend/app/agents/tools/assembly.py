@@ -80,6 +80,9 @@ def synthesize_voiceover(
     project_id: str = "shared",
     provider: str | None = None,
     model: str | None = None,
+    response_format: str = "wav",
+    instructions: str = "",
+    speed: float = 1,
 ) -> dict:
     """Synthesize a voice-over track for narration or character dialogue.
 
@@ -127,6 +130,9 @@ def synthesize_voiceover(
             voice=voice,
             ref_audio=ref_audio or None,
             ref_text=ref_text or None,
+            response_format=response_format,
+            instructions=instructions or None,
+            speed=speed,
             project_id=project_id,
         ).to_dict()
     except Exception as failed:

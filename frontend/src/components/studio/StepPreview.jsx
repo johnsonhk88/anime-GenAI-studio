@@ -14,7 +14,40 @@ function Empty({ children }) {
   return <p className="px-6 text-center text-sm text-mute">{children}</p>;
 }
 
-export function StepPreview({ step, project, selected, preview, onClearPreview }) {
+function VersionStrip({ versions, kind, onPreview, onUse }) {
+  const rows = (versions || []).filter((version) => !kind || version.kind === kind);
+  if (!rows.length) return null;
+  return (
+    <div className="mt-1 flex gap-1 overflow-auto">
+      {rows.map((version, index) => (
+        <div key={version.id || `${version.kind}-${version.path}`} className={version.current ? "border border-tungsten" : "border border-rule"}>
+          <button
+            type="button"
+            title={`Preview version ${index + 1}`}
+            onClick={() => onPreview?.({ url: version.url, original_name: `Version ${index + 1}`, object_uri: "" })}
+          >
+            {isVideoUrl(version.url) ? (
+              <span className="grid h-10 w-14 place-items-center bg-black font-mono text-[9px] text-mute">video</span>
+            ) : (
+              <img src={version.url} alt="" className="h-10 w-14 object-cover" />
+            )}
+          </button>
+          {version.current ? (
+            <span className="block text-center font-mono text-[9px] text-tungsten">Current</span>
+          ) : (
+            version.id && (
+              <button type="button" className="block w-full font-mono text-[9px] text-tungsten" onClick={() => onUse?.(version.id)}>
+                Use
+              </button>
+            )
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function StepPreview({ step, project, selected, preview, cardKey, onSelectCard, onSelectVersion, onClearPreview, onPreview }) {
   const [failed, setFailed] = useState("");
   if (preview) {
     return (
@@ -43,25 +76,31 @@ export function StepPreview({ step, project, selected, preview, onClearPreview }
 
   if (step === "world") {
     const rows = [
-      ...(project.characters || []).map((row) => ({ ...row, group: "Person" })),
-      ...(project.scenes || []).map((row) => ({ ...row, group: "Place" })),
-      ...(project.objects || []).map((row) => ({ ...row, group: "Prop" })),
+      ...(project.characters || []).map((row) => ({ ...row, group: "Person", kind: "character" })),
+      ...(project.scenes || []).map((row) => ({ ...row, group: "Place", kind: "scene" })),
+      ...(project.objects || []).map((row) => ({ ...row, group: "Prop", kind: "object" })),
     ];
     return (
       <div className="mx-4 min-h-[42vh] border border-rule bg-black p-3">
-        {rows.length === 0 && <Empty>No people, places, or props yet. Write them in this page's chat.</Empty>}
+        {rows.length === 0 && <Empty>No people, places, or props yet. Add one on this page, or read a picture.</Empty>}
         <ul className="grid list-none grid-cols-[repeat(auto-fill,minmax(140px,1fr))] gap-2 p-0">
-          {rows.map((row) => (
-            <li key={row.id} className="border border-rule p-1">
-              {row.image_url ? (
-                <img src={row.image_url} alt={row.name} className="aspect-video w-full object-cover" />
-              ) : (
-                <i className="block aspect-video w-full bg-stage" />
-              )}
-              <p className="mt-1 font-mono text-[10px] text-mute">{row.group}</p>
-              <p className="truncate text-xs">{row.name}</p>
-            </li>
-          ))}
+          {rows.map((row) => {
+            const key = `${row.kind}:${row.id}`;
+            return (
+              <li key={row.id} className={cn("p-1", key === cardKey ? "border border-tungsten" : "border border-rule")}>
+                <button type="button" className="block w-full text-left" onClick={() => onSelectCard?.(key)}>
+                  {row.image_url ? (
+                    <img src={row.image_url} alt={row.name} className="aspect-video w-full object-cover" />
+                  ) : (
+                    <p className="grid aspect-video w-full place-items-center bg-stage text-center font-mono text-[10px] text-mute">No picture yet</p>
+                  )}
+                  <p className="mt-1 font-mono text-[10px] text-mute">{row.group}</p>
+                  <p className="truncate text-xs">{row.name}</p>
+                </button>
+                <VersionStrip versions={row.versions} kind="image" onPreview={onPreview} onUse={onSelectVersion} />
+              </li>
+            );
+          })}
         </ul>
       </div>
     );
@@ -69,7 +108,7 @@ export function StepPreview({ step, project, selected, preview, onClearPreview }
 
   if (step === "shot_image") {
     return (
-      <div className="relative mx-4 grid min-h-[42vh] place-items-center border border-rule bg-black">
+      <div className="relative mx-4 grid min-h-[42vh] place-items-center border border-rule bg-black pb-16">
         {selected?.still_url ? (
           <img
             src={selected.still_url}
@@ -81,6 +120,9 @@ export function StepPreview({ step, project, selected, preview, onClearPreview }
           <Empty>No picture for this shot yet. Use Make this shot's picture.</Empty>
         )}
         {failed === selected?.still_url && <Empty>Could not preview this picture.</Empty>}
+        <div className="absolute inset-x-3 bottom-3">
+          <VersionStrip versions={selected?.versions} kind="still" onPreview={onPreview} onUse={onSelectVersion} />
+        </div>
       </div>
     );
   }
@@ -88,12 +130,15 @@ export function StepPreview({ step, project, selected, preview, onClearPreview }
   if (step === "shot_video") {
     const clip = selected?.clip_url && isVideoUrl(selected.clip_url) ? selected.clip_url : "";
     return (
-      <div className="relative mx-4 grid min-h-[42vh] place-items-center border border-rule bg-black">
+      <div className="relative mx-4 grid min-h-[42vh] place-items-center border border-rule bg-black pb-16">
         {clip ? (
           <video key={clip} src={clip} controls playsInline className="max-h-[48vh] max-w-full" />
         ) : (
           <Empty>No video for this shot yet. The picture is on Shot image, not here.</Empty>
         )}
+        <div className="absolute inset-x-3 bottom-3">
+          <VersionStrip versions={selected?.versions} kind="clip" onPreview={onPreview} onUse={onSelectVersion} />
+        </div>
       </div>
     );
   }

@@ -15,16 +15,20 @@ class TestBullmqEnqueue:
         reset_settings()
         with patch("app.queue.enqueue.enqueue_jobs", new_callable=AsyncMock) as enq:
             project = test_client.post("/api/projects", json={"title": "Queued"}).json()
+            test_client.post(
+                f"/api/projects/{project['id']}/messages",
+                json={"content": "Kyoko works at a restaurant."},
+            )
             resp = test_client.post(
                 f"/api/projects/{project['id']}/messages",
-                json={"content": "A hero enters a ruined temple."},
+                json={"content": "BGM: low drums under the rain."},
             )
         assert resp.status_code == 200
         data = resp.json()
         assert "queued" in data["message"]["content"]
-        jobs = data["project"]["jobs"]
+        jobs = [job for job in data["project"]["jobs"] if job["type"] == "regen_bgm"]
         assert jobs
-        assert all(j["status"] == "queued" for j in jobs)
+        assert all(job["status"] == "queued" for job in jobs)
         assert enq.await_count == 1
 
     def test_manual_job_queues(self, test_client, monkeypatch):

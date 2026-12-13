@@ -48,6 +48,15 @@ class LocalStore:
         if path.is_file():
             path.unlink()
 
+    def delete_prefix(self, prefix: str) -> None:
+        import shutil
+
+        path = self._path(prefix)
+        if path.is_dir():
+            shutil.rmtree(path)
+        elif path.is_file():
+            path.unlink()
+
     def url(self, key: str) -> str:
         return media_url(key)
 

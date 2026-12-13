@@ -1,10 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Separator } from "@/components/ui/separator";
 
-import { AssetBin } from "./AssetBin.jsx";
-
-export function Rail({ projects, project, mode, busy, onCreate, onOpen, onUpload, onPreview }) {
+export function Rail({ projects, project, mode, busy, onCreate, onOpen, onDelete }) {
   return (
     <aside className="flex h-full flex-col overflow-hidden border-r border-rule bg-rail px-3.5 py-4">
       <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-tungsten">anime-GenAI-studio</p>
@@ -13,6 +10,11 @@ export function Rail({ projects, project, mode, busy, onCreate, onOpen, onUpload
         New project
       </Button>
       <p className="mb-0 mt-1 font-mono text-[10px] text-mute">New projects: {mode || "…"}</p>
+      {project && (
+        <Button width="full" className="mt-2" disabled={busy} onClick={onDelete}>
+          Delete project
+        </Button>
+      )}
       <ScrollArea className="mt-3 min-h-0 flex-1">
         <ul className="m-0 list-none p-0">
           {projects.map((p) => (
@@ -30,8 +32,6 @@ export function Rail({ projects, project, mode, busy, onCreate, onOpen, onUpload
           ))}
         </ul>
       </ScrollArea>
-      <Separator className="my-3" />
-      <AssetBin project={project} onUpload={onUpload} onPreview={onPreview} />
     </aside>
   );
 }

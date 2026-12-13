@@ -56,7 +56,7 @@ Uvicorn also runs `alembic upgrade head` on Postgres boot (`init_db`). SQLite te
 
 1. Connect to `localhost:5432`, database `anime_workflow`, user `anime`
 2. Open schema **`DB_SCHEMA`** (usually `public`)
-3. You should see `projects`, `conversations`, `messages`, `characters`, `scenes`, `props`, `storyboards`, `panels`, `vo_lines`, `vo_takes`, `music_cues`, `prompt_versions`, `jobs`, `assets`, and `alembic_version`
+3. You should see `projects`, `conversations`, `messages`, `characters`, `scenes`, `props`, `storyboards`, `panels`, `vo_lines`, `vo_takes`, `music_cues`, `prompt_versions`, `jobs`, `assets`, `media_versions`, and `alembic_version`. Head is `20261213_0005`. `media_versions` is one row per generated picture or clip. `assets.step` is which studio page an upload belongs to.
 
 Empty `public` usually means uvicorn never started against this Postgres, or you are looking at a different database than `DB_NAME`.
 

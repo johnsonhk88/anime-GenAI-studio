@@ -39,6 +39,7 @@ def reapi_tts_body(
     instructions: Optional[str] = None,
     default_voice: str = "English_Trustworthy_Man",
     voice_map: Optional[dict[str, str]] = None,
+    speed: float = 1,
 ) -> dict:
     voice_id = resolve_tts_voice(voice, default=default_voice, mapping=voice_map)
     fmt = (response_format or "mp3").strip().lower()
@@ -47,7 +48,7 @@ def reapi_tts_body(
     audio_setting: dict = {"format": fmt, "sample_rate": 32000, "channel": 1}
     if fmt == "mp3":
         audio_setting["bitrate"] = 128000
-    voice_setting: dict = {"voice_id": voice_id, "speed": 1, "vol": 1, "pitch": 0}
+    voice_setting: dict = {"voice_id": voice_id, "speed": speed, "vol": 1, "pitch": 0}
     emotion = (instructions or "").strip().lower()
     if emotion in TTS_EMOTIONS:
         voice_setting["emotion"] = emotion
@@ -71,6 +72,7 @@ def _reapi_tts(
     settings: Settings,
     ref_audio: Optional[str] = None,
     ref_text: Optional[str] = None,
+    speed: float = 1,
 ) -> AudioResult:
     if not api_key:
         raise RuntimeError("REAPI_API_KEY or REAPI_KEY is required for reapi")
@@ -82,6 +84,7 @@ def _reapi_tts(
         instructions=instructions,
         default_voice=settings.reapi_tts_voice,
         voice_map=parse_voice_map(settings.reapi_tts_voice_map),
+        speed=speed,
     )
     result = ReapiClient(
         profile_base_url("tts", "reapi", settings),
@@ -130,6 +133,7 @@ class TtsClient:
         ref_text: Optional[str] = None,
         instructions: Optional[str] = None,
         project_id: str = "shared",
+        speed: float = 1,
     ) -> AudioResult:
         if self.provider in ("none", "", None):
             raise RuntimeError("TTS is disabled (tts profile 'none').")
@@ -147,6 +151,7 @@ class TtsClient:
                 voice=voice,
                 response_format=response_format,
                 instructions=instructions,
+                speed=speed,
                 project_id=project_id,
                 settings=self.settings,
                 ref_audio=ref_audio,

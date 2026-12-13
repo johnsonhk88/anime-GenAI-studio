@@ -5,7 +5,7 @@ import { Inspector } from "./components/studio/Inspector.jsx";
 import { Rail } from "./components/studio/Rail.jsx";
 import { ShotPicker, StepPreview } from "./components/studio/StepPreview.jsx";
 import { Button } from "./components/ui/button.jsx";
-import { EMPTY_PINS, kindForFile, nextHint, pinsFromEngine, SLOT_FIELDS, STEPS, stepDone } from "./lib/pipeline.js";
+import { EMPTY_PINS, findCard, kindForFile, nextHint, pinsFromEngine, SLOT_FIELDS, STEPS, stepDone } from "./lib/pipeline.js";
 
 function ProjectTitle({ project, onRename }) {
   const [text, setText] = useState(project?.title || "");
@@ -59,10 +59,12 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [selectedId, setSelectedId] = useState("");
+  const [cardKey, setCardKey] = useState("");
   const pollRef = useRef(0);
 
   const panels = project?.panels || [];
   const selected = panels.find((p) => p.id === selectedId) || panels[0] || null;
+  const card = findCard(project, cardKey);
   const done = stepDone(project);
   const draft = drafts[step] || "";
 
@@ -90,6 +92,7 @@ export default function App() {
     setMode(loaded.mode || "hybrid");
     setPins(pinsFromEngine(loaded.engine));
     setSelectedId(loaded.panels?.[0]?.id || "");
+    setCardKey("");
     followJobs(id, loaded).catch((e) => setError(e.message));
   }
 
@@ -124,6 +127,7 @@ export default function App() {
       setMode(created.mode || "hybrid");
       setPins(pinsFromEngine(created.engine));
       setSelectedId("");
+      setCardKey("");
       setDrafts((current) => ({ ...current, story: "Dark-fantasy 30s short: scarred swordsman vs temple spirit, rain, 16:9." }));
       setStep("story");
     } catch (e) {
@@ -232,12 +236,145 @@ export default function App() {
     }
   }
 
+  async function onDeleteProject() {
+    if (!project) return;
+    if (!window.confirm(`Delete project “${project.title}”? This removes its pictures and files.`)) return;
+    setBusy(true);
+    setError("");
+    try {
+      await api.deleteProject(project.id);
+      pollRef.current += 1;
+      setProject(null);
+      setSelectedId("");
+      setCardKey("");
+      setPreview(null);
+      await refreshList();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onPatchCard(kind, id, body) {
+    try {
+      const updated = await api.patchCard(project.id, kind, id, body);
+      setProject(updated);
+      return updated;
+    } catch (err) {
+      setError(err.message);
+      throw err;
+    }
+  }
+
+  async function onCreateCard(kind, name) {
+    setBusy(true);
+    setError("");
+    try {
+      const result = await api.createCard(project.id, { kind, name });
+      setProject(result.project);
+      setCardKey(`${result.kind}:${result.id}`);
+      setStep("world");
+    } catch (err) {
+      setError(err.message);
+      throw err;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onDeleteCard(item) {
+    if (!project || !item) return;
+    if (!window.confirm(`Delete ${item.name}?`)) return;
+    setBusy(true);
+    setError("");
+    try {
+      setProject(await api.deleteCard(project.id, item.kind, item.id));
+      setCardKey("");
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onCreatePanel(caption) {
+    setBusy(true);
+    setError("");
+    try {
+      const updated = await api.createPanel(project.id, { caption, duration: 5 });
+      setProject(updated);
+      const created = [...(updated.panels || [])].sort((a, b) => b.order - a.order)[0];
+      if (created) setSelectedId(created.id);
+    } catch (err) {
+      setError(err.message);
+      throw err;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onPatchPanel(panelId, body) {
+    try {
+      const updated = await api.patchPanel(project.id, panelId, body);
+      setProject(updated);
+      return updated;
+    } catch (err) {
+      setError(err.message);
+      throw err;
+    }
+  }
+
+  async function onSelectVersion(versionId) {
+    if (!project || !versionId) return;
+    setBusy(true);
+    setError("");
+    try {
+      setProject(await api.selectVersion(project.id, versionId));
+      setPreview(null);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onDeleteAsset(assetId) {
+    if (!project) return;
+    if (!window.confirm("Delete this upload?")) return;
+    setBusy(true);
+    setError("");
+    try {
+      const result = await api.deleteAsset(project.id, assetId);
+      setProject(result.project);
+      setPreview(null);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onRead(assetId, prompt) {
+    if (!project) return;
+    setBusy(true);
+    setError("");
+    try {
+      const result = await api.readAsset(project.id, assetId, { prompt, step });
+      setProject(result.project);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function onUpload(file) {
     if (!project || !file) return;
     setBusy(true);
     setError("");
     try {
-      const result = await api.uploadAsset(project.id, file, kindForFile(file));
+      const result = await api.uploadAsset(project.id, file, kindForFile(file), step);
       setProject(result.project);
     } catch (err) {
       setError(err.message);
@@ -255,8 +392,7 @@ export default function App() {
         busy={busy}
         onCreate={onCreate}
         onOpen={openProject}
-        onUpload={onUpload}
-        onPreview={onPreview}
+        onDelete={onDeleteProject}
       />
 
       <section className="flex min-w-0 flex-col bg-stage">
@@ -284,7 +420,11 @@ export default function App() {
           project={project}
           selected={selected}
           preview={preview}
+          cardKey={cardKey}
+          onSelectCard={setCardKey}
+          onSelectVersion={onSelectVersion}
           onClearPreview={() => setPreview(null)}
+          onPreview={onPreview}
         />
         {(step === "shot_image" || step === "shot_video") && (
           <ShotPicker
@@ -312,6 +452,16 @@ export default function App() {
         onJob={runJob}
         onRender={onRender}
         onDuration={onDuration}
+        onUpload={onUpload}
+        onPreview={onPreview}
+        card={card}
+        onPatchCard={onPatchCard}
+        onCreateCard={onCreateCard}
+        onDeleteCard={onDeleteCard}
+        onDeleteAsset={onDeleteAsset}
+        onRead={onRead}
+        onCreatePanel={onCreatePanel}
+        onPatchPanel={onPatchPanel}
         onMode={onMode}
         onSlot={onSlot}
       />

@@ -116,13 +116,17 @@ def reapi_image_body(
     prompt: str,
     size: str,
     image_url: Optional[str] = None,
+    image_urls: Optional[list[str]] = None,
     resolution: str = "1k",
     quality: Optional[str] = None,
 ) -> tuple[dict, list[str]]:
     """Build a POST /images/generations body. Returns (body, ignored refs)."""
     family = image_family(model)
     body: dict = {"model": model, "prompt": prompt}
-    refs, ignored = http_urls([image_url] if image_url else [])
+    urls = [item for item in (image_urls or []) if item]
+    if image_url:
+        urls.append(image_url)
+    refs, ignored = http_urls(urls)
     if family == "gpt_image":
         body["size"] = size or "1024x1024"
         if quality:
@@ -171,6 +175,7 @@ def _reapi_image(
     project_id: str,
     settings: Settings,
     quality: Optional[str] = None,
+    image_urls: Optional[list[str]] = None,
 ) -> ImageResult:
     if not api_key:
         raise RuntimeError("REAPI_API_KEY or REAPI_KEY is required for reapi")
@@ -179,6 +184,7 @@ def _reapi_image(
         prompt=prompt,
         size=size,
         image_url=_public_or_original(image_url),
+        image_urls=[_public_or_original(item) or item for item in (image_urls or [])],
         resolution=settings.reapi_image_resolution,
         quality=quality if quality is not None else settings.reapi_image_quality,
     )
@@ -268,6 +274,7 @@ class ImageClient:
         *,
         size: str = "1024x1024",
         image_url: Optional[str] = None,
+        image_urls: Optional[list[str]] = None,
         project_id: str = "shared",
         quality: Optional[str] = None,
     ) -> ImageResult:
@@ -283,6 +290,7 @@ class ImageClient:
                 api_key=api_key,
                 size=size,
                 image_url=image_url,
+                image_urls=image_urls,
                 project_id=project_id,
                 settings=self.settings,
                 quality=quality,

@@ -26,6 +26,16 @@ export function Inspector(props) {
         onJob={props.onJob}
         onRender={props.onRender}
         onDuration={props.onDuration}
+        onUpload={props.onUpload}
+        onPreview={props.onPreview}
+        card={props.card}
+        onPatchCard={props.onPatchCard}
+        onCreateCard={props.onCreateCard}
+        onDeleteCard={props.onDeleteCard}
+        onDeleteAsset={props.onDeleteAsset}
+        onRead={props.onRead}
+        onCreatePanel={props.onCreatePanel}
+        onPatchPanel={props.onPatchPanel}
       />
     </section>
   );

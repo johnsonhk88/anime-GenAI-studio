@@ -2,7 +2,7 @@
 
 Vite + **React 19** + **Tailwind CSS** + **shadcn/ui** (Radix) studio for the workflow API.
 
-Layout: project rail · preview stage + filmstrip · inspector (shot jobs + Director).
+Layout: project rail · step preview · inspector for that step.
 
 ## Stack
 
@@ -33,6 +33,9 @@ http://localhost:5173 — proxy `/api` and `/health` → API.
 1. **New project**
 2. Walk the steps: Story, Characters and places, Shot image, Shot video, Voice, Music, Final film
 3. Each step has its own chat, its own preview, and the action for that step
-4. Uploads go to the object store and can be previewed from the rail
+4. Select a person, place, or prop to edit its prompt. Remaking a picture adds a version. Click **Use** to make one current.
+5. Uploads belong to the current step. They can be opened, ticked as references, and deleted. **Delete project** is in the rail.
+
+What each code change added: [docs/11-updates.md](../docs/11-updates.md).
 
 Uploads: `POST /api/projects/{id}/assets`. Preview: `/api/media/...`.

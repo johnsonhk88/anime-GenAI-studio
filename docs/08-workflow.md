@@ -4,12 +4,12 @@ This is the **film** layer. Service adapters (LLM / image / video / TTS) sit und
 
 A **project** holds:
 
-- Chat messages (brief + “change the prompt / regen this”)
-- Storyboard panels
-- Characters, **scenes**, **objects**
-- **VO text** and **VO audio** takes
-- **BGM** cues
-- Jobs and optional uploaded assets
+- Chat messages, one thread per step
+- People, places, and props, each with its own prompt and picture versions
+- Shots, each with a picture version and a video version
+- Spoken lines and takes
+- Music cues
+- Jobs and uploads that belong to one step
 
 Chat and uploads write the same records. Regenerating one VO line must not rebuild the whole film.
 
@@ -38,16 +38,22 @@ http://localhost:5173
 
 With `QUEUE_BACKEND=bullmq`, also run `python -m app.worker` and Redis ([09](09-continuous-workflow.md)).
 
-## First-slice behavior
+## Steps
 
-1. New project  
-2. Director brief (no file required) → panels, characters, scenes, objects, VO lines, BGM cue  
-3. Studio: **Engine** picker (mode + LLM/image/video/voice provider and model), filmstrip, preview, **Generate still/clip**, drop refs on the stage
-4. Jobs: VO audio (real WAV, silent when mocked) + BGM (silent WAV). `QUEUE_BACKEND=inline` finishes on the request; `bullmq` needs Redis + `python -m app.worker`  
-4. Follow-ups (English keywords): `VO text: …`, `regen VO audio`, `BGM: taiko`, `scene`, `object` / `prop`, `mix`  
-5. Mix stub: `{ clips, vo, bgm, duck_bgm_under_vo }` — real mux when clip files exist  
+The page names are the function, not film jargon. What each code change added: [11-updates.md](11-updates.md).
 
-Upload: UI drop zone / asset bin, or `POST /api/projects/{id}/assets?kind=source_still` (or `source_video`). Files live in local `OUTPUT_DIR` or S3 (`STORAGE_BACKEND`). Preview via `GET /api/media/{key}`. Chat stays the director.
+1. **New project.** Pick mode, provider, and model in the engine bar. Changing mode clears those pins.
+2. **Story.** Write the short. The first message saves the brief. It does not invent Hero, Shadow Spirit, or Key prop, and it does not start picture, voice, or music jobs.
+3. **Characters and places.** A person can appear in a shot. A place is a location. A prop is an object. Add one by name, or **Read this picture**. Select a card and write its prompt. **Make character pictures**, **Make place pictures**, and **Make prop pictures** use that card's prompt when it is selected. If none of that kind is selected, each card uses its own prompt. An empty prompt is skipped.
+4. **Shot image**, then **Shot video.** Add a shot, write its prompt, make the picture, then the video. Length is 4–15 seconds.
+5. **Voice**, **Music**, **Final film.** Music is silence until a music model is connected. The length is saved.
+6. Remaking a picture or clip adds a version. Click **Use** to make one current. The current file is what later steps can use as a reference.
+7. Uploads belong to the step you are on. Tick several as references. Cloud providers need a public URL (`S3_PUBLIC_BASE_URL`) or the job stays text only and says so.
+8. **Delete project** removes the rows and the objects under `projects/{id}/`.
+
+Follow-ups that still enqueue from chat: `VO text: …`, `regen VO audio`, `BGM: …`, `mix`. Saying only "scene" or "prop" does not create a template card.
+
+`QUEUE_BACKEND=inline` finishes on the request. `bullmq` needs Redis and `python -m app.worker`.
 
 Engine pins are per project. A provider fallback is stored in the job result and marks the job `failed`; it does not leave a misleading `done` badge.
 
@@ -73,11 +79,11 @@ curl -s -X POST http://localhost:8000/api/projects/$ID/jobs \
 |--------|--------|
 | `regen_vo_audio` | TTS each VO line → `vo_takes` |
 | `regen_bgm` | Write score WAV (silence placeholder) |
-| `regen_scene_still` | Image adapter / mock PNG on each scene |
+| `regen_scene_still` | One picture per place, or only `target_id`. Uses that card's prompt. Keeps older versions. |
 | `regen_object_still` | Same for props |
-| `regen_character_still` | Same for characters |
-| `regen_panel_still` | Still for one panel (`target_id`) or all |
-| `regen_panel_clip` | Clip (mock uses the still until a video engine writes mp4) |
+| `regen_character_still` | Same for people |
+| `regen_panel_still` | Shot image for one shot (`target_id`) or every shot that has a prompt |
+| `regen_panel_clip` | Shot video. Mock copies the shot image until a video engine writes mp4. |
 | `mix` | Plan: clips + VO + ducked BGM; muxes when real `.mp4` clips exist |
 
 Prompt edits are stored on `prompt_versions` when upserts include a new prompt.
@@ -120,6 +126,6 @@ Pytest keeps `QUEUE_BACKEND=inline` (no Redis).
 
 ## Not in this slice
 
-- Real BGM model  
-- Real per-panel Seedance / H3 files (job + UI exist; engines still need to be up)  
-- Lock checkboxes and inline prompt editors (use chat + regen buttons)
+- A real music model. The file is silence. Duration is saved.
+- Cloud image-to-image and image-to-video until `S3_PUBLIC_BASE_URL` is a host the provider can download.
+- A lock checkbox on a card. Prompts are edited on the card, not only in chat.

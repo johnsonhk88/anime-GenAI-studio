@@ -1,10 +1,28 @@
 # anime-GenAI-studio
 
-Brief a live-action short in **Director chat**, lock **characters / scenes / objects / VO / BGM**, generate **per-shot stills and clips**, then **mix**. Upload anime stills or clips as reference.
+Walk a short through seven named steps: **Story**, **Characters and places**, **Shot image**, **Shot video**, **Voice**, **Music**, and **Final film**. Each step has its own chat, prompt, upload, and preview. Generated pictures are kept as versions.
 
 > **Repo**: https://github.com/johnsonhk88/anime-GenAI-studio
 
-**Status**: anime-GenAI-studio is usable with mocks (brief → bible → stills/clips placeholders → VO WAV → BGM silence → mix plan). GPU/cloud engines are adapters. Two switches decide what runs: `MOCK_PROVIDERS=true` (dry run, no keys or GPUs) and `DEFAULT_MODE` (`local` / `cloud` / `hybrid`). `backend/.env.example` ships **live** (`MOCK_PROVIDERS=false`); for the first no-key run set it to `true` — see [Configuration](#configuration-env).
+## Update — 13 December 2026
+
+The old studio invented Hero, Shadow Spirit, and Key prop, and a new picture replaced the last one. That is gone.
+
+| Update | Context |
+|--------|---------|
+| Named steps | Pages are Story, Characters and places, Shot image, Shot video, Voice, Music, and Final film. The name is the function, not film jargon. |
+| Person, place, prop | A person can appear in a shot. A place is a location. A prop is an object. You name them, or a picture reading names them. No Hero, Shadow Spirit, or Key prop template. |
+| One prompt per card | Select a card and write its prompt. Make character pictures, Make place pictures, and Make prop pictures use that card's prompt. |
+| Kept pictures | A remake adds a version. It does not delete the previous file. Preview a version and choose which one is current. Shot images and shot videos do the same. |
+| Step uploads | An upload belongs to the step you are on. It can be opened, ticked as a reference, and deleted. |
+| Delete project | One button in the rail removes the project rows and its objects. |
+| Read a picture | Image bytes go to the chat model. The reply can fill the story or the cards. It does not start a paid picture job. |
+| API trace | Each call logs method, path, status, and time. A provider call adds profile, model, task id, credits, and whether references were sent. Keys are not logged. |
+| Still limited | Music is a silent file. Cloud image-to-image and image-to-video stay text only until `S3_PUBLIC_BASE_URL` is a host the provider can download. |
+
+Code-by-code detail: [docs/11-updates.md](docs/11-updates.md).
+
+**Status**: usable with mocks, and with cloud engines when keys are set. Music is still a silent file. Cloud image-to-image and image-to-video stay text only until `S3_PUBLIC_BASE_URL` is a host the provider can download. Two switches decide what runs: `MOCK_PROVIDERS=true` (dry run, no keys or GPUs) and `DEFAULT_MODE` (`local` / `cloud` / `hybrid`). `backend/.env.example` ships **live** (`MOCK_PROVIDERS=false`); for the first no-key run set it to `true` — see [Configuration](#configuration-env).
 
 ---
 
@@ -12,7 +30,7 @@ Brief a live-action short in **Director chat**, lock **characters / scenes / obj
 
 | Layer | What it is | Where |
 |-------|------------|--------|
-| **Studio (product)** | Projects, director chat, storyboard filmstrip, preview, VO/BGM, mix | `frontend/` + `backend/app/api/` + `backend/app/workflow/` |
+| **Studio (product)** | Seven named steps, per-card prompts, versioned pictures, per-step uploads | `frontend/` + `backend/app/api/` + `backend/app/workflow/` |
 | **Data** | Postgres (`DB_*`) + Alembic; object store local or S3/MinIO | `backend/app/db/` + `backend/app/services/storage/` |
 | **Queue** | Inline jobs, or Redis + BullMQ worker | `backend/app/queue/` |
 | **Engines** | OpenAI-compatible LLM, image, video, TTS, music stub | `backend/app/services/` + mode slots |
@@ -20,17 +38,16 @@ Brief a live-action short in **Director chat**, lock **characters / scenes / obj
 Chat and uploads write the **same** project. Regen is per asset (one shot, one VO line, new BGM), not one giant `/generate`.
 
 ```
-Chat brief  and/or  drop refs on the stage
+Story
         ↓
-Storyboard panels (filmstrip)
+Characters and places   (one prompt and one picture per person, place, and prop)
         ↓
-Characters · Scenes · Objects  (bible)
+Shot image → Shot video
         ↓
-Per-shot still → clip
-VO text → VO audio (TTS)
-BGM cue → score bed (silent WAV until a music model)
+Voice
+Music                       (silent file until a music model)
         ↓
-Mix: picture + VO + ducked BGM
+Final film                  (picture + voice + ducked music)
 ```
 
 ---
@@ -79,11 +96,13 @@ http://localhost:5173 — Vite proxies `/api` to `:8000`.
 ### First short
 
 1. **New project**
-2. Send a brief in **Director**, e.g. `Dark-fantasy 30s short: scarred swordsman vs temple spirit, rain, 16:9.`
-3. Filmstrip fills. Pick a shot → **Generate still** / **Generate clip**
-4. Drop a reference still on the stage, or **Upload ref**
-5. **Regen VO** · **Regen BGM** · **Mix**
-6. Pipeline dots: brief → bible → still → clip → vo → bgm → mix
+2. **Story** — write what the short is about. This does not create Hero, Shadow Spirit, or Key prop.
+3. **Characters and places** — add a person, place, or prop, or read an uploaded picture. Write that card's prompt, then make its picture.
+4. **Shot image** — add a shot, write its prompt, make the picture. **Shot video** turns that shot into a clip.
+5. **Voice**, **Music**, then **Final film**.
+6. An upload belongs to the step you are on. Tick it to use it as a reference. Cloud image and video jobs send those pictures only when `S3_PUBLIC_BASE_URL` is a host the provider can download. Otherwise the job says it stayed text only.
+
+What each code change added: [docs/11-updates.md](docs/11-updates.md).
 
 Jobs run in-process (`QUEUE_BACKEND=inline`). Background jobs: [docs/09-continuous-workflow.md](docs/09-continuous-workflow.md) (Redis + worker).
 
@@ -234,7 +253,8 @@ MinIO in compose is on **9100** (API) / **9101** (console) so it does not collid
 |-------|-----------|
 | [Quickstart](docs/01-quickstart.md) | Install, studio, mocks, tests |
 | [Database](docs/10-database.md) | `DB_*`, Alembic, DBeaver |
-| [Workflow](docs/08-workflow.md) | Chat, boards, jobs, storage |
+| [Code updates](docs/11-updates.md) | What each recent code change added |
+| [Workflow](docs/08-workflow.md) | Seven steps, cards, versions, jobs, storage |
 | [Continuous workflow](docs/09-continuous-workflow.md) | Redis, BullMQ worker |
 | [HTTP API](docs/06-api.md) | `/api/projects`, `/api/media`, `/generate` |
 | [Modes and slots](docs/02-modes-and-slots.md) | Engine routing |
@@ -269,9 +289,9 @@ docker-compose.yml            Postgres + Redis + MinIO (9100/9101)
 
 ## Roadmap
 
-- **Now**: studio UI; Postgres `DB_*` + Alembic; local/S3 storage; mock stills/VO/BGM; per-shot jobs
-- **Next**: real BGM model; live MiniMax/Seedance files in the preview; lock/edit in inspector
-- **Later**: auth, Docker app image, richer canvas
+- **Now**: seven named steps; per-card prompts; versioned pictures; read an upload; delete uploads and projects; API trace
+- **Next**: a real music model; a public object-store URL so cloud image-to-image and image-to-video can send references
+- **Later**: card lock, auth, Docker app image
 
 ---
 

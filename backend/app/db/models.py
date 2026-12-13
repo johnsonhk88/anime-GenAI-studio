@@ -49,6 +49,7 @@ class Project(Base):
     jobs: Mapped[list[Job]] = relationship(back_populates="project", cascade="all, delete-orphan")
     prompt_versions: Mapped[list[PromptVersion]] = relationship(back_populates="project", cascade="all, delete-orphan")
     assets: Mapped[list[Asset]] = relationship(back_populates="project", cascade="all, delete-orphan")
+    media_versions: Mapped[list[MediaVersion]] = relationship(back_populates="project", cascade="all, delete-orphan")
 
 
 class Conversation(Base):
@@ -215,4 +216,20 @@ class Asset(Base):
     content_type: Mapped[str] = mapped_column(String(120), default="")
     size_bytes: Mapped[int] = mapped_column(Integer, default=0)
     original_name: Mapped[str] = mapped_column(String(255), default="")
+    step: Mapped[str] = mapped_column(String(32), default="")
     project: Mapped[Project] = relationship(back_populates="assets")
+
+
+class MediaVersion(Base):
+    """One generated picture or clip. Remaking adds a row; it does not delete the previous file."""
+
+    __tablename__ = "media_versions"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_id)
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id"), index=True)
+    owner_type: Mapped[str] = mapped_column(String(32))
+    owner_id: Mapped[str] = mapped_column(String(36), index=True)
+    kind: Mapped[str] = mapped_column(String(16))
+    path: Mapped[str] = mapped_column(String(500), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    project: Mapped[Project] = relationship(back_populates="media_versions")

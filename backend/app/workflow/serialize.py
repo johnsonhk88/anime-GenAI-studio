@@ -5,6 +5,7 @@ from app.core.config import get_settings
 from app.services.storage.store import media_url
 from app.workflow.engine import project_engine
 from app.workflow.render import project_render
+from app.workflow.versions import version_payload
 
 
 def object_uri(key: str | None) -> str:
@@ -62,6 +63,12 @@ def project_payload(project: Project) -> dict:
                 "still_url": media_url(p.still_path),
                 "clip_path": p.clip_path,
                 "clip_url": media_url(p.clip_path),
+                "versions": version_payload(
+                    project,
+                    "panel",
+                    p.id,
+                    currents={"still": p.still_path, "clip": p.clip_path},
+                ),
             }
             for p in sorted(board.panels, key=lambda x: x.order)
         ]
@@ -87,9 +94,18 @@ def project_payload(project: Project) -> dict:
         "brief": project.brief,
         "engine": project_engine(project).to_dict(),
         "render": project_render(project),
-        "characters": [_row(c) for c in project.characters],
-        "scenes": [_row(s) for s in project.scenes],
-        "objects": [_row(o) for o in project.objects],
+        "characters": [
+            _row(c, {"versions": version_payload(project, "character", c.id, "image", c.image_path)})
+            for c in project.characters
+        ],
+        "scenes": [
+            _row(s, {"versions": version_payload(project, "scene", s.id, "image", s.image_path)})
+            for s in project.scenes
+        ],
+        "objects": [
+            _row(o, {"versions": version_payload(project, "object", o.id, "image", o.image_path)})
+            for o in project.objects
+        ],
         "panels": panels,
         "vo_lines": [
             {
@@ -136,6 +152,7 @@ def project_payload(project: Project) -> dict:
                 "content_type": a.content_type,
                 "size_bytes": a.size_bytes,
                 "original_name": a.original_name,
+                "step": a.step or "",
                 "object_uri": object_uri(a.storage_key or a.path),
                 "url": media_url(a.storage_key or a.path),
             }

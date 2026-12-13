@@ -19,32 +19,22 @@ class TestWorkflowApi:
         listing = test_client.get("/api/projects").json()
         assert any(p["id"] == created["id"] for p in listing)
 
-    def test_first_chat_bootstraps_bible(self, test_client):
+    def test_first_chat_saves_story_without_template(self, test_client):
         project = test_client.post("/api/projects", json={"title": "Rain"}).json()
         resp = test_client.post(
             f"/api/projects/{project['id']}/messages",
-            json={"content": "Dark-fantasy 30s short, scarred swordsman vs temple spirit, rain."},
+            json={"content": "Kyoko works at a restaurant. Ren is an actor."},
         )
         assert resp.status_code == 200
         data = resp.json()["project"]
+        names = [row["name"] for row in data["characters"] + data["scenes"] + data["objects"]]
         assert data["brief"]
-        assert len(data["characters"]) >= 1
-        assert len(data["scenes"]) >= 1
-        assert len(data["objects"]) >= 1
-        assert len(data["panels"]) >= 1
-        assert len(data["vo_lines"]) >= 1
-        assert len(data["music_cues"]) >= 1
-        vo_jobs = [j for j in data["jobs"] if j["type"] == "regen_vo_audio"]
-        bgm_jobs = [j for j in data["jobs"] if j["type"] == "regen_bgm"]
-        assert vo_jobs and vo_jobs[0]["status"] == "done"
-        assert bgm_jobs and bgm_jobs[0]["status"] == "done"
-        assert data["music_cues"][0]["audio_path"]
-        assert data["music_cues"][0]["audio_url"].startswith("/api/media/")
-        assert data["vo_lines"][0]["takes"]
-        audio = data["vo_lines"][0]["takes"][0]["audio_url"]
-        media = test_client.get(audio)
-        assert media.status_code == 200
-        assert media.content[:4] == b"RIFF"
+        assert "Hero" not in names
+        assert "Shadow Spirit" not in names
+        assert "Key prop" not in names
+        assert "Opening location" not in names
+        assert data["jobs"] == []
+        assert "Story saved" in resp.json()["message"]["content"]
 
     def test_followup_vo_text_and_mix(self, test_client):
         project = test_client.post("/api/projects", json={"title": "VO"}).json()
@@ -73,7 +63,7 @@ class TestWorkflowApi:
     def test_upload_requires_object_store(self, test_client):
         project = test_client.post("/api/projects", json={"title": "Upload"}).json()
         resp = test_client.post(
-            f"/api/projects/{project['id']}/assets?kind=source_still",
+            f"/api/projects/{project['id']}/assets?kind=source_still&step=shot_image",
             files={"file": ("hero.png", b"\x89PNG\r\n\x1a\n" + b"x" * 16, "image/png")},
         )
         assert resp.status_code == 400
@@ -93,7 +83,7 @@ class TestWorkflowApi:
         monkeypatch.setattr("app.api.media.get_store", lambda: local)
         project = test_client.post("/api/projects", json={"title": "Upload"}).json()
         resp = test_client.post(
-            f"/api/projects/{project['id']}/assets?kind=source_still",
+            f"/api/projects/{project['id']}/assets?kind=source_still&step=shot_image",
             files={"file": ("hero.png", b"\x89PNG\r\n\x1a\n" + b"x" * 16, "image/png")},
         )
         assert resp.status_code == 200
@@ -107,12 +97,12 @@ class TestWorkflowApi:
 
     def test_panel_still_and_clip_jobs(self, test_client):
         project = test_client.post("/api/projects", json={"title": "Shots"}).json()
-        test_client.post(
-            f"/api/projects/{project['id']}/messages",
-            json={"content": "A hero enters a ruined temple."},
+        created = test_client.post(
+            f"/api/projects/{project['id']}/panels",
+            json={"caption": "Opening", "prompt": "establishing shot", "duration": 5},
         )
-        loaded = test_client.get(f"/api/projects/{project['id']}").json()
-        panel_id = loaded["panels"][0]["id"]
+        assert created.status_code == 200
+        panel_id = created.json()["panels"][0]["id"]
         still = test_client.post(
             f"/api/projects/{project['id']}/jobs",
             json={"type": "regen_panel_still", "target_id": panel_id},
@@ -254,12 +244,11 @@ class TestWorkflowApi:
 
     def test_still_fallback_marks_job_failed(self, test_client, monkeypatch):
         project = test_client.post("/api/projects", json={"title": "Fallback"}).json()
-        test_client.post(
-            f"/api/projects/{project['id']}/messages",
-            json={"content": "A hero enters a ruined temple."},
+        created = test_client.post(
+            f"/api/projects/{project['id']}/panels",
+            json={"caption": "Opening", "prompt": "establishing shot", "duration": 5},
         )
-        loaded = test_client.get(f"/api/projects/{project['id']}").json()
-        panel_id = loaded["panels"][0]["id"]
+        panel_id = created.json()["panels"][0]["id"]
 
         def fake_generate(*args, **kwargs):
             return {
@@ -282,3 +271,127 @@ class TestWorkflowApi:
         assert job["status"] == "failed"
         assert "provider exploded" in job["error"]
         assert job["result"]["stills"][0]["provider"] == "reapi"
+        panel = next(item for item in resp.json()["project"]["panels"] if item["id"] == panel_id)
+        assert not panel["still_path"]
+
+    def test_card_prompt_and_versions(self, test_client):
+        project = test_client.post("/api/projects", json={"title": "Kyoko"}).json()
+        created = test_client.post(
+            f"/api/projects/{project['id']}/cards",
+            json={"kind": "character", "name": "Kyoko"},
+        )
+        assert created.status_code == 200
+        card_id = created.json()["id"]
+        missing = test_client.post(
+            f"/api/projects/{project['id']}/jobs",
+            json={"type": "regen_character_still", "target_id": card_id},
+        )
+        assert missing.status_code == 200
+        assert missing.json()["job"]["status"] == "failed"
+        assert "prompt" in missing.json()["job"]["error"]
+
+        patched = test_client.patch(
+            f"/api/projects/{project['id']}/cards/character/{card_id}",
+            json={"prompt": "rainy close-up of Kyoko"},
+        )
+        assert patched.json()["characters"][0]["prompt"] == "rainy close-up of Kyoko"
+        first = test_client.post(
+            f"/api/projects/{project['id']}/jobs",
+            json={"type": "regen_character_still", "target_id": card_id},
+        ).json()
+        assert first["job"]["status"] == "done"
+        first_url = first["project"]["characters"][0]["image_url"]
+        second = test_client.post(
+            f"/api/projects/{project['id']}/jobs",
+            json={"type": "regen_character_still", "target_id": card_id},
+        ).json()
+        card = second["project"]["characters"][0]
+        assert card["image_url"] != first_url
+        assert len(card["versions"]) == 2
+        previous = next(item for item in card["versions"] if item["url"] == first_url)
+        assert previous["id"]
+        assert test_client.get(first_url).status_code == 200
+        selected = test_client.post(
+            f"/api/projects/{project['id']}/versions/{previous['id']}/select"
+        )
+        assert selected.status_code == 200
+        assert selected.json()["characters"][0]["image_url"] == first_url
+        assert len(selected.json()["characters"][0]["versions"]) == 2
+
+    def test_delete_upload_and_project(self, test_client, monkeypatch, tmp_path):
+        monkeypatch.setenv("STORAGE_BACKEND", "s3")
+        monkeypatch.setenv("S3_BUCKET", "anime-workflow")
+        monkeypatch.setenv("S3_ACCESS_KEY", "minio")
+        monkeypatch.setenv("S3_SECRET_KEY", "minio12345")
+        from app.core.config import reset_settings
+        from app.services.storage.local import LocalStore
+
+        reset_settings()
+        local = LocalStore(tmp_path / "objects")
+        monkeypatch.setattr("app.services.storage.store.get_store", lambda: local)
+        monkeypatch.setattr("app.api.media.get_store", lambda: local)
+        monkeypatch.setattr("app.api.projects.get_store", lambda: local)
+        project = test_client.post("/api/projects", json={"title": "Delete me"}).json()
+        uploaded = test_client.post(
+            f"/api/projects/{project['id']}/assets?kind=source_still&step=story",
+            files={"file": ("03.jpg", b"\xff\xd8\xff" + b"x" * 16, "image/jpeg")},
+        )
+        assert uploaded.status_code == 200
+        asset = uploaded.json()["asset"]
+        assert local.exists(asset["storage_key"])
+        removed = test_client.delete(f"/api/projects/{project['id']}/assets/{asset['id']}")
+        assert removed.status_code == 200
+        assert removed.json()["project"]["assets"] == []
+        assert not local.exists(asset["storage_key"])
+
+        gone = test_client.delete(f"/api/projects/{project['id']}")
+        assert gone.status_code == 200
+        assert gone.json()["deleted"] == project["id"]
+        assert test_client.get(f"/api/projects/{project['id']}").status_code == 404
+        assert test_client.get("/api/projects").json() == []
+
+    def test_read_picture_stays_in_step_chat(self, test_client, monkeypatch, tmp_path):
+        monkeypatch.setenv("STORAGE_BACKEND", "s3")
+        monkeypatch.setenv("S3_BUCKET", "anime-workflow")
+        monkeypatch.setenv("S3_ACCESS_KEY", "minio")
+        monkeypatch.setenv("S3_SECRET_KEY", "minio12345")
+        from app.core.config import reset_settings
+        from app.services.storage.local import LocalStore
+
+        reset_settings()
+        local = LocalStore(tmp_path / "objects")
+        monkeypatch.setattr("app.services.storage.store.get_store", lambda: local)
+        monkeypatch.setattr("app.api.projects.get_store", lambda: local)
+        monkeypatch.setattr("app.workflow.vision.get_store", lambda: local)
+        project = test_client.post("/api/projects", json={"title": "Read"}).json()
+        uploaded = test_client.post(
+            f"/api/projects/{project['id']}/assets?kind=source_still&step=world",
+            files={"file": ("05.jpg", b"\xff\xd8\xff" + b"x" * 8, "image/jpeg")},
+        )
+        asset_id = uploaded.json()["asset"]["id"]
+        read = test_client.post(
+            f"/api/projects/{project['id']}/assets/{asset_id}/read",
+            json={"prompt": "Name the people and the place", "step": "world"},
+        )
+        assert read.status_code == 200
+        body = read.json()
+        assert body["project"]["characters"] == []
+        assert "Hero" not in body["message"]["content"]
+        assert any(message["step"] == "world" and message["role"] == "assistant" for message in body["project"]["messages"])
+
+    def test_trace_lines_omit_storage_keys(self):
+        from app.core.trace import api_message, provider_message, safe_path
+
+        assert safe_path("/api/media/projects/abc/still/file.png") == "/api/media/…"
+        assert "projects/" not in api_message("GET", "/api/media/projects/abc/still/file.png", 200, 4)
+        line = provider_message(
+            profile="reapi",
+            model="gpt-image-2.5-flare",
+            task_id="task-1",
+            credits=10,
+            references="skipped",
+        )
+        assert "task_id=task-1" in line
+        assert "credits=10" in line
+        assert "references=skipped" in line
+        assert "projects/" not in line

@@ -27,10 +27,22 @@ export const api = {
   engines: () => req("/api/engines"),
   engineModels: (kind, profile) =>
     req(`/api/engines/${kind}/${encodeURIComponent(profile)}/models`),
-  uploadAsset: (id, file, kind = "source_still") => {
+  deleteProject: (id) => req(`/api/projects/${id}`, { method: "DELETE" }),
+  createCard: (id, body) => req(`/api/projects/${id}/cards`, { method: "POST", body: JSON.stringify(body) }),
+  patchCard: (id, kind, cardId, body) =>
+    req(`/api/projects/${id}/cards/${kind}/${cardId}`, { method: "PATCH", body: JSON.stringify(body) }),
+  deleteCard: (id, kind, cardId) => req(`/api/projects/${id}/cards/${kind}/${cardId}`, { method: "DELETE" }),
+  createPanel: (id, body) => req(`/api/projects/${id}/panels`, { method: "POST", body: JSON.stringify(body) }),
+  selectVersion: (id, versionId) =>
+    req(`/api/projects/${id}/versions/${versionId}/select`, { method: "POST", body: "{}" }),
+  deleteAsset: (id, assetId) => req(`/api/projects/${id}/assets/${assetId}`, { method: "DELETE" }),
+  readAsset: (id, assetId, body) =>
+    req(`/api/projects/${id}/assets/${assetId}/read`, { method: "POST", body: JSON.stringify(body) }),
+  uploadAsset: (id, file, kind = "source_still", step = "story") => {
     const body = new FormData();
     body.append("file", file);
-    return req(`/api/projects/${id}/assets?kind=${encodeURIComponent(kind)}`, { method: "POST", body });
+    const query = `kind=${encodeURIComponent(kind)}&step=${encodeURIComponent(step)}`;
+    return req(`/api/projects/${id}/assets?${query}`, { method: "POST", body });
   },
 };
 

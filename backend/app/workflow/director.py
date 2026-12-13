@@ -3,80 +3,114 @@ from __future__ import annotations
 import json
 import re
 
+from app.core.trace import trace_provider
 from app.services.mode_factory import is_mock
 
+TEMPLATE_NAMES = {
+    "hero",
+    "shadow spirit",
+    "key prop",
+    "opening location",
+    "revised character",
+    "revised scene",
+    "revised prop",
+}
 
-def _bootstrap(text: str) -> list[dict]:
-    snippet = text.strip() or "cinematic live-action short"
+_STORY_NOTE = (
+    "Story saved. People, places, and props are created from names in the story "
+    "or from a picture you read. Each card's prompt stays empty until you write it "
+    "or read a picture."
+)
+
+
+def parse_actions(raw: str) -> tuple[list[dict], str]:
+    start, end = (raw or "").find("{"), (raw or "").rfind("}")
+    if start < 0 or end < start:
+        return [], ""
+    try:
+        parsed = json.loads(raw[start : end + 1])
+    except json.JSONDecodeError:
+        return [], ""
+    actions = parsed.get("actions") or []
+    if not isinstance(actions, list):
+        actions = []
+    reply = str(parsed.get("reply") or "").strip()
+    return [item for item in actions if isinstance(item, dict)], reply
+
+
+def drop_template_names(actions: list[dict], source: str) -> list[dict]:
+    """Drop invented template cards unless the user actually wrote that name."""
+    source_l = (source or "").lower()
+    kept = []
+    for action in actions or []:
+        if not isinstance(action, dict):
+            continue
+        name = str(action.get("name") or "").strip().lower()
+        if name in TEMPLATE_NAMES and name not in source_l:
+            continue
+        scene = str(action.get("scene") or "").strip().lower()
+        if scene in TEMPLATE_NAMES and scene not in source_l:
+            action["scene"] = ""
+        for key in ("characters", "objects"):
+            values = action.get(key)
+            if isinstance(values, list):
+                action[key] = [
+                    item
+                    for item in values
+                    if str(item).strip().lower() not in TEMPLATE_NAMES or str(item).strip().lower() in source_l
+                ]
+        kept.append(action)
+    return kept
+
+
+def _save_story(text: str) -> list[dict]:
     return [
-        {"type": "set_brief", "brief": snippet},
-        {
-            "type": "upsert_character",
-            "name": "Hero",
-            "description": "Protagonist inferred from the brief",
-            "prompt": f"cinematic live-action portrait of the hero for: {snippet[:180]}",
-        },
-        {
-            "type": "upsert_character",
-            "name": "Shadow Spirit",
-            "description": "Antagonist / opposing force",
-            "prompt": f"cinematic live-action antagonist for: {snippet[:180]}",
-        },
-        {
-            "type": "upsert_scene",
-            "name": "Opening location",
-            "description": "Primary environment",
-            "prompt": f"wide establishing live-action environment, {snippet[:180]}",
-        },
-        {
-            "type": "upsert_object",
-            "name": "Key prop",
-            "description": "Signature object from the brief",
-            "prompt": f"photoreal hero prop, studio lighting, {snippet[:120]}",
-        },
-        {
-            "type": "upsert_panel",
-            "order": 1,
-            "caption": "Establish the world and the hero",
-            "camera": "wide, slow push-in",
-            "duration": 5.0,
-            "scene": "Opening location",
-            "characters": ["Hero"],
-            "objects": ["Key prop"],
-            "prompt": f"establishing shot, {snippet[:160]}",
-        },
-        {
-            "type": "upsert_panel",
-            "order": 2,
-            "caption": "Confrontation",
-            "camera": "medium, over-shoulder",
-            "duration": 5.0,
-            "scene": "Opening location",
-            "characters": ["Hero", "Shadow Spirit"],
-            "objects": ["Key prop"],
-            "prompt": f"confrontation shot, {snippet[:160]}",
-        },
-        {
-            "type": "upsert_vo_line",
-            "panel_order": 1,
-            "speaker": "narrator",
-            "text": snippet if len(snippet) < 240 else snippet[:237] + "...",
-            "emotion": "measured",
-        },
-        {
-            "type": "upsert_vo_line",
-            "panel_order": 2,
-            "speaker": "Hero",
-            "text": "We don't turn back.",
-            "emotion": "determined",
-        },
-        {
-            "type": "upsert_music_cue",
-            "name": "Score bed",
-            "mood_prompt": f"cinematic underscore, duck under dialogue, {snippet[:120]}",
-            "duration": 30.0,
-        },
+        {"type": "set_brief", "brief": text.strip()},
+        {"type": "note", "text": _STORY_NOTE},
     ]
+
+
+def _extract_story(
+    text: str,
+    *,
+    mode: str,
+    profile: str | None,
+    model: str | None,
+) -> list[dict]:
+    from app.services.llm.client import get_llm_client
+
+    schema = (
+        'Return JSON {"actions":[...],"reply":"..."} only. '
+        "Extract only people, places, and props the story actually names. Use those names. "
+        "Never invent Hero, Shadow Spirit, Key prop, Opening location, Revised character, "
+        "Revised scene, or Revised prop. Set prompt to an empty string. Do not enqueue jobs. "
+        "Add upsert_panel only for a shot the story actually describes, and leave its prompt empty. "
+        "Action types: set_brief, upsert_character, upsert_scene, upsert_object, upsert_panel, note."
+    )
+    try:
+        client = get_llm_client(mode, profile=profile, model=model)
+        trace_provider(profile=profile or "", model=model or client.model, references="none")
+        raw = client.chat(
+            [
+                {"role": "system", "content": schema},
+                {"role": "user", "content": text},
+            ]
+        )
+        actions, reply = parse_actions(raw)
+        actions = drop_template_names(actions, text)
+        actions = [action for action in actions if action.get("type") != "enqueue_job"]
+        for action in actions:
+            if action.get("type") in {"upsert_character", "upsert_scene", "upsert_object", "upsert_panel"}:
+                action.pop("prompt", None)
+        if not any(action.get("type") == "set_brief" for action in actions):
+            actions.insert(0, {"type": "set_brief", "brief": text.strip()})
+        if reply:
+            actions.append({"type": "note", "text": reply})
+        elif not any(action.get("type") == "note" for action in actions):
+            actions.append({"type": "note", "text": _STORY_NOTE})
+        return actions
+    except Exception:
+        return _save_story(text)
 
 
 def _followup(text: str) -> list[dict]:
@@ -104,35 +138,13 @@ def _followup(text: str) -> list[dict]:
                 "emotion": "revised",
             }
         )
-    if re.search(r"\bscene\b", lower):
-        actions.append(
-            {
-                "type": "upsert_scene",
-                "name": "Revised scene",
-                "description": text.strip(),
-                "prompt": text.strip(),
-            }
-        )
-        actions.append({"type": "enqueue_job", "job_type": "regen_scene_still"})
-    if re.search(r"\b(object|prop)\b", lower):
-        actions.append(
-            {
-                "type": "upsert_object",
-                "name": "Revised prop",
-                "description": text.strip(),
-                "prompt": text.strip(),
-            }
-        )
-        actions.append({"type": "enqueue_job", "job_type": "regen_object_still"})
     if re.search(r"\b(mix|assemble|final|mux)\b", lower):
         actions.append({"type": "enqueue_job", "job_type": "mix"})
-    if re.search(r"\bcharacter\b", lower):
+    if re.search(r"\b(character|scene|object|prop)\b", lower) and not actions:
         actions.append(
             {
-                "type": "upsert_character",
-                "name": "Revised character",
-                "description": text.strip(),
-                "prompt": text.strip(),
+                "type": "note",
+                "text": "Name the person, place, or prop, or read a picture. Cards are not created from a template.",
             }
         )
     if not actions:
@@ -145,7 +157,12 @@ def _followup(text: str) -> list[dict]:
                 "emotion": "note",
             }
         )
-        actions.append({"type": "note", "text": "Applied as VO text. Say 'regen VO audio', 'BGM', 'scene', 'object', or 'mix' for jobs."})
+        actions.append(
+            {
+                "type": "note",
+                "text": "Applied as VO text. Say 'regen VO audio', 'BGM', or 'mix' for jobs.",
+            }
+        )
     return actions
 
 
@@ -159,10 +176,9 @@ def plan_actions(
 ) -> list[dict]:
     """Turn a chat message into structured workflow actions."""
     if is_empty_project:
-        actions = _bootstrap(text)
-        actions.append({"type": "enqueue_job", "job_type": "regen_vo_audio"})
-        actions.append({"type": "enqueue_job", "job_type": "regen_bgm"})
-        return actions
+        if is_mock():
+            return _save_story(text)
+        return _extract_story(text, mode=mode, profile=llm_profile, model=llm_model)
     if is_mock():
         return _followup(text)
     return _llm_actions(text, mode=mode, profile=llm_profile, model=llm_model)
@@ -178,21 +194,28 @@ def _llm_actions(
     from app.services.llm.client import get_llm_client
 
     schema = (
-        "Return JSON {\"actions\": [...]} only. Action types: set_brief, upsert_character, "
-        "upsert_scene, upsert_object, upsert_panel, upsert_vo_line, upsert_music_cue, "
-        "enqueue_job (job_type: regen_vo_audio|regen_bgm|regen_scene_still|regen_object_still|"
-        "regen_character_still|regen_panel_still|regen_panel_clip|mix), note."
+        'Return JSON {"actions": [...], "reply": "..."} only. '
+        "Use only names the user wrote. Never invent Hero, Shadow Spirit, Key prop, "
+        "Opening location, Revised character, Revised scene, or Revised prop. "
+        "Leave prompt empty unless the user wrote a picture prompt. "
+        "Action types: set_brief, upsert_character, upsert_scene, upsert_object, upsert_panel, "
+        "upsert_vo_line, upsert_music_cue, enqueue_job (job_type: regen_vo_audio|regen_bgm|"
+        "regen_scene_still|regen_object_still|regen_character_still|regen_panel_still|"
+        "regen_panel_clip|mix), note."
     )
     try:
-        raw = get_llm_client(mode, profile=profile, model=model).chat(
+        client = get_llm_client(mode, profile=profile, model=model)
+        trace_provider(profile=profile or "", model=model or client.model, references="none")
+        raw = client.chat(
             [
                 {"role": "system", "content": schema},
                 {"role": "user", "content": text},
             ]
         )
-        start, end = raw.find("{"), raw.rfind("}")
-        parsed = json.loads(raw[start : end + 1]) if start >= 0 else {}
-        actions = parsed.get("actions") or []
+        actions, reply = parse_actions(raw)
+        actions = drop_template_names(actions, text)
+        if reply and not any(action.get("type") == "note" for action in actions):
+            actions.append({"type": "note", "text": reply})
         if actions:
             return actions
     except Exception:

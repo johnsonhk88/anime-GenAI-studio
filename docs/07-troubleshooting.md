@@ -10,7 +10,8 @@ Boxed `ConfigurationError` for an **active** slot. Workflow chat with `MOCK_PROV
 - Opt-in OpenAI TTS → `OPENAI_API_KEY` when `TTS_PROFILE=openai_speech`
 - Opt-in Seedance → `VIDEO_PROVIDER=seedance_2.5` plus `OPENROUTER_API_KEY` (or direct Seedance keys)
 - Opt-in GPT Image 2 → `IMAGE_PROVIDER=gpt_image_2` plus `OPENAI_API_KEY`
-- reAPI reference stills ignored → local storage has no public URL. Set `STORAGE_BACKEND=s3` and `S3_PUBLIC_BASE_URL`, or the clip is text-to-video.
+- reAPI reference stills ignored → this install has no public URL. Set `STORAGE_BACKEND=s3` and `S3_PUBLIC_BASE_URL` to a host reAPI can download. The job stays text only and says so. Do not treat a text-only result as image-to-video.
+- API trace lines are on stderr: `api METHOD /path STATUS ms` and `provider profile= model= task_id= credits= references=`. Keys are not logged. `/api/media/...` is logged as `/api/media/…`.
 - BullMQ retries a failed reAPI job as a new charged task. Prefer `QUEUE_BACKEND=inline`, or set `QUEUE_ATTEMPTS=1`.
 - Direct Seedance → `SEEDANCE_BASE_URL` + `SEEDANCE_API_KEY`
 
@@ -24,7 +25,7 @@ The API **still starts** if the Deep Agents coordinator fails; `/generate` then 
 
 ## Empty boards after chat
 
-First message only bootstraps if the project has no characters/scenes/brief. Use **New project**, then one brief. Check `GET /api/projects/{id}`.
+The first Story message only saves the brief. It does not create Hero or Key prop. Add a person, place, or prop, or use Read this picture. Check `GET /api/projects/{id}`.
 
 ## Jobs stuck `queued`
 

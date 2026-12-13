@@ -34,6 +34,8 @@ Bible: `characters`, `scenes`, `objects`, `panels`, `vo_lines` (with `takes`), `
 
 Media fields include both storage keys (`image_path`, `clip_path`, `audio_path`) and browser URLs (`image_url`, `clip_url`, `audio_url`, `assets[].url`) served by `/api/media/...`.
 
+People, places, props, and shots include `versions`: `{ id, kind, path, url, current, created_at }`. `kind` is `image`, `still`, or `clip`. `current` is the file later steps can use. Remaking adds a version. It does not delete the previous file.
+
 404 if missing.
 
 ### `PATCH /api/projects/{id}`
@@ -44,7 +46,9 @@ Media fields include both storage keys (`image_path`, `clip_path`, `audio_path`)
 
 Accepts `title`, `mode`, `render`, and any of `llm_profile`, `llm_model`, `image_provider`, `image_model`, `video_provider`, `video_model`, `tts_profile`, `tts_model`.
 
-`render` may set `image_size`, `image_quality`, `video_resolution`, and `video_aspect`. Unknown values return 422.
+`render` may set `image_size`, `image_quality`, `video_resolution`, `video_aspect`, `voice_id`, `voice_speed`, `voice_emotion`, `voice_format`, `music_duration`, and `references`. `references` maps a step to tokens such as `asset:{id}` or `panel:{id}`. Unknown values return 422.
+
+Uploads require `STORAGE_BACKEND=s3` and `step` (`story`, `world`, `shot_image`, `shot_video`, `voice`, `music`, or `final`). A file is stored for that step only.
 
 - `title` renames the project. Blank is 422. It does not clear engine pins.
 
@@ -73,7 +77,7 @@ OpenAI-compatible providers (OpenRouter, local engines, OpenAI) are listed from 
 
 Stores the user line, runs the director, applies actions, then **runs or queues jobs** (`QUEUE_BACKEND=inline` vs `bullmq`). Returns `{ message, project }`.
 
-First message on an empty project bootstraps the bible and enqueues VO + BGM jobs.
+The first Story message saves the brief. It does not invent Hero, Shadow Spirit, or Key prop, and it does not start picture, voice, or music jobs. People, places, and props come from names in the story, from Add person / Add place / Add prop, or from Read this picture.
 
 ### `POST /api/projects/{id}/jobs`
 
@@ -83,13 +87,41 @@ First message on an empty project bootstraps the bible and enqueues VO + BGM job
 
 `type`: `regen_vo_audio` | `regen_bgm` | `regen_scene_still` | `regen_object_still` | `regen_character_still` | `regen_panel_still` | `regen_panel_clip` | `mix`
 
-`target_id` selects one character / scene / object / panel when the job supports it.
+`target_id` selects one person, place, prop, or shot. Empty means every card of that kind that already has a prompt. A card with an empty prompt is skipped. A failed provider fallback does not replace the current picture.
 
 Returns `{ job, project }`. Inline: `job.status` is `done`/`failed` on this response. BullMQ: `queued` (503 if Redis is down). Poll `GET /api/projects/{id}` or:
 
 ### `GET /api/projects/{id}/jobs/{job_id}`
 
 `{ "job": { "id", "type", "status", "error", "result", "target_id" } }` — 404 if missing.
+
+### `DELETE /api/projects/{id}`
+
+Deletes the project rows and the objects under `projects/{id}/`. Returns `{ "deleted": id }`.
+
+### `PATCH /api/projects/{id}/cards/{kind}/{card_id}`
+
+`kind` is `character`, `scene`, or `object`. Body may set `name`, `description`, and `prompt`. Each card has its own prompt.
+
+### `POST /api/projects/{id}/cards`
+
+`{ "kind": "character", "name": "Kyoko" }` creates that card. A matching name returns the existing card.
+
+### `DELETE /api/projects/{id}/cards/{kind}/{card_id}`
+
+Deletes the card and its stored pictures.
+
+### `POST /api/projects/{id}/versions/{version_id}/select`
+
+Makes that generated picture or clip the current one. Older files stay.
+
+### `DELETE /api/projects/{id}/assets/{asset_id}`
+
+Deletes one upload from the object store and the project.
+
+### `POST /api/projects/{id}/assets/{asset_id}/read`
+
+`{ "prompt": "Name the people and the place", "step": "story" }` sends the image bytes to the chat model. `step` is `story`, `world`, or `shot_image`. The reply is stored on that step's chat and may create or update cards. It does not start a picture job.
 
 ### `POST /api/projects/{id}/assets?kind=source_still`
 

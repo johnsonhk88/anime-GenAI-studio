@@ -64,11 +64,11 @@ npm run dev
 http://localhost:5173 — Vite proxies `/api` to `:8000`.
 
 1. **New project**
-2. Brief in **Director**, e.g. `Dark-fantasy 30s short, scarred swordsman vs temple spirit, rain.`
-3. Filmstrip fills. Pick a shot → **Generate still** / **Generate clip**
-4. Optional: drop a reference still on the stage
-5. **Regen VO** · **Regen BGM** · **Mix**
-6. Pipeline: brief → bible → still → clip → vo → bgm → mix
+2. **Story** — write the short. This saves the text. It does not create Hero or Key prop.
+3. **Characters and places** — add a person, place, or prop, or read an uploaded picture. Write that card's prompt, then make its picture.
+4. **Shot image** — add a shot and make its picture. **Shot video** makes the clip.
+5. **Voice**, **Music**, then **Final film**.
+6. Feature list by code change: [11-updates.md](11-updates.md).
 
 Same thing via curl: [08-workflow.md](08-workflow.md).
 

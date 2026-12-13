@@ -102,14 +102,9 @@ With BullMQ up you want `"queue": { "backend": "bullmq", "redis": "ok", ... }`.
 
 1. **New project** in the UI.
 2. Send a brief, e.g. `Dark-fantasy 30s short, scarred swordsman vs temple spirit, rain, 16:9.`
-3. Boards fill (storyboard, characters, scenes, objects, VO, BGM). VO audio + BGM jobs **queue** — chips show `queued → running → done`. The chat box is free while they run.
-4. Iterate (English keywords):
-   - `VO text: The rain never stops on this stone.`
-   - `regen VO audio`
-   - `BGM: taiko, low drums`
-   - `scene` / `object` / `prop` (regen stills)
-   - `mix`
-5. Buttons **Regen VO audio** · **Regen BGM** · **Mix** enqueue the same job types.
+3. The story is saved. Add or read people, places, and props. Picture, voice, and music jobs start only when you click their buttons.
+4. Iterate on the step that owns the work. Picture buttons use the selected card's prompt. Chat keywords that still enqueue: `VO text: …`, `regen VO audio`, `BGM: …`, `mix`. Saying only "scene" or "prop" does not create a template card.
+5. **Generate the spoken lines**, **Generate the music**, and **Combine into the film** enqueue those jobs. Music stays silent until a music model is connected.
 6. Stop for the day: Ctrl+C API, worker, and UI. Leave Redis (and Postgres) up, or stop them too — the film lives in the database.
 7. Next day: start the four terminals, open the same project from the rail.
 
@@ -166,7 +161,7 @@ SQLite/Postgres is the source of truth. Redis is only the broker.
 | `/health` `queue.redis` is `down` | Redis not up | `docker compose up -d redis` |
 | POST jobs → 503 `queue unavailable` | Redis down at enqueue | Start Redis, click Regen again |
 | Worker crashes on start | `QUEUE_BACKEND` / `REDIS_HOST` | Match `.env` to Compose Redis |
-| Boards empty after chat | First brief only bootstraps an empty project | **New project**, then one brief |
+| No people after the story | The story no longer invents Hero or Key prop | Add a person, or Read this picture |
 | Pytest wants Redis | Tests force `QUEUE_BACKEND=inline` | `cd backend && pytest tests/ -v` |
 
 Port 6379 = Redis. 8000 = API. 5173 = UI. 5432 = optional Postgres.

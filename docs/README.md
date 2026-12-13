@@ -4,7 +4,7 @@ Always run backend commands from `backend/` so `.env`, `app`, and `alembic.ini` 
 
 There are **two layers**:
 
-1. **Workflow** — director chat, projects, storyboard, VO, BGM, mix ([08](08-workflow.md)). Start here if you want to make a short.
+1. **Workflow** — seven named steps, cards, versions, voice, music, final film ([08](08-workflow.md)). Start here if you want to make a short. What each code change added: [11](11-updates.md).
 2. **Services** — which LLM/image/video/TTS engine is called ([02](02-modes-and-slots.md)–[04](04-cloud-providers.md)).
 
 | # | Guide | Contents |
@@ -16,9 +16,10 @@ There are **two layers**:
 | 5 | [MCP](05-mcp.md) | OpenCode / tool server |
 | 6 | [HTTP API](06-api.md) | `/api/projects`, `/api/media`, `/health`, `/generate` |
 | 7 | [Troubleshooting](07-troubleshooting.md) | Keys, ports, empty DB, MinIO, UI proxy |
-| 8 | [Workflow](08-workflow.md) | Chat, scenes, objects, VO, BGM, mix, storage |
+| 8 | [Workflow](08-workflow.md) | Seven steps, cards, versions, voice, music, final film, storage |
 | 9 | [Continuous workflow](09-continuous-workflow.md) | Redis, BullMQ worker, daily loop |
 | 10 | [Database](10-database.md) | `DB_*`, Alembic, DBeaver, new migrations |
+| 11 | [Code updates](11-updates.md) | What each recent code change added |
 
 Env: [`backend/.env.example`](../backend/.env.example)  
 UI: [`frontend/README.md`](../frontend/README.md)  

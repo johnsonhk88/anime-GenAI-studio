@@ -2,16 +2,33 @@ export const STEPS = [
   {
     id: "story",
     label: "Story",
-    blurb: "Write what the short is about. The reply stays in this chat.",
+    blurb: "Write what the short is about. You can also read an uploaded picture.",
   },
   {
     id: "world",
     label: "Characters and places",
-    blurb: "Name the people, locations, and props, then make a picture of each. This is not the shot picture.",
+    blurb: "Select a person, place, or prop and write its prompt. A person can appear in a shot. A place is a location. A prop is an object.",
+    settings: "image",
+    references: true,
     jobs: [
-      { type: "regen_character_still", label: "Make character pictures", help: "One picture for each person." },
-      { type: "regen_scene_still", label: "Make place pictures", help: "One picture for each location." },
-      { type: "regen_object_still", label: "Make prop pictures", help: "One picture for each object." },
+      {
+        type: "regen_character_still",
+        label: "Make character pictures",
+        help: "Uses the selected person's prompt. If none is selected, each person uses their own prompt.",
+        needsCard: "character",
+      },
+      {
+        type: "regen_scene_still",
+        label: "Make place pictures",
+        help: "Uses the selected place's prompt. If none is selected, each place uses its own prompt.",
+        needsCard: "scene",
+      },
+      {
+        type: "regen_object_still",
+        label: "Make prop pictures",
+        help: "Uses the selected prop's prompt. If none is selected, each prop uses its own prompt.",
+        needsCard: "object",
+      },
     ],
   },
   {
@@ -19,6 +36,7 @@ export const STEPS = [
     label: "Shot image",
     blurb: "Make one picture for the selected shot. This is the frame, not the video.",
     settings: "image",
+    references: true,
     jobs: [
       {
         type: "regen_panel_still",
@@ -33,6 +51,7 @@ export const STEPS = [
     label: "Shot video",
     blurb: "Turn the selected shot into a short video. The picture stays on Shot image.",
     settings: "video",
+    references: true,
     jobs: [
       {
         type: "regen_panel_clip",
@@ -46,13 +65,15 @@ export const STEPS = [
     id: "voice",
     label: "Voice",
     blurb: "Write the spoken lines here, then generate the audio.",
-    jobs: [{ type: "regen_vo_audio", label: "Generate the spoken lines", help: "Speaks every line that has text." }],
+    settings: "voice",
+    jobs: [{ type: "regen_vo_audio", label: "Generate the spoken lines", help: "Uses the voice, speed, emotion, and file type on this page." }],
   },
   {
     id: "music",
     label: "Music",
     blurb: "Generate the background music for the short.",
-    jobs: [{ type: "regen_bgm", label: "Generate the music", help: "Writes the music bed. It is silent until a music model is connected." }],
+    settings: "music",
+    jobs: [{ type: "regen_bgm", label: "Generate the music", help: "Uses the length on this page. The file is silence until a music model is connected." }],
   },
   {
     id: "final",
@@ -64,6 +85,20 @@ export const STEPS = [
 
 export function stepById(id) {
   return STEPS.find((step) => step.id === id) || STEPS[0];
+}
+
+export function jobTarget(job, card, shot) {
+  if (job.needsShot) return shot?.id || "";
+  if (job.needsCard && card?.kind === job.needsCard) return card.id;
+  return "";
+}
+
+export function findCard(project, cardKey) {
+  if (!project || !cardKey) return null;
+  const [kind, id] = cardKey.split(":");
+  const list = kind === "character" ? project.characters : kind === "scene" ? project.scenes : project.objects;
+  const row = (list || []).find((item) => item.id === id);
+  return row ? { ...row, kind } : null;
 }
 
 export const SLOT_FIELDS = {
