@@ -20,18 +20,30 @@ services:
       timeout: 3s
       retries: 5
 
-  minio:
-    image: minio/minio:latest
-    command: server /data --console-address ":9001"
+  # Local S3 for STORAGE_BACKEND=s3. Host 9000/9001 are often taken, so this
+  # publishes the API on 9100 and the console on 9101.
+  rustfs:
+    image: rustfs/rustfs:1.0.7
+    command: ["/data"]
     environment:
-      MINIO_ROOT_USER: minio
-      MINIO_ROOT_PASSWORD: minio12345
+      RUSTFS_VOLUMES: /data
+      RUSTFS_ADDRESS: ":9000"
+      RUSTFS_CONSOLE_ADDRESS: ":9001"
+      RUSTFS_CONSOLE_ENABLE: "true"
+      RUSTFS_REGION: us-east-1
+      RUSTFS_ACCESS_KEY: anime
+      RUSTFS_SECRET_KEY: anime12345
     ports:
       - "9100:9000"
       - "9101:9001"
     volumes:
-      - miniodata:/data
+      - rustfsdata:/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://127.0.0.1:9000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
 volumes:
   pgdata:
-  miniodata:
+  rustfsdata:

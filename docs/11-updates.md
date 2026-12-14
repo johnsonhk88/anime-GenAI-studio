@@ -45,7 +45,7 @@ An upload is stored in the object store for one step. It can be opened, ticked a
 
 ## Reference pictures, or text only
 
-Image and video jobs can send several ticked pictures. reAPI accepts only a public HTTP(S) URL. If MinIO is `127.0.0.1` and `S3_PUBLIC_BASE_URL` is empty, the pictures are not sent. The job stays text only and says so. It does not pretend image-to-video worked.
+Image and video jobs can send several ticked pictures. reAPI accepts only a public HTTP(S) URL. If the object store is `127.0.0.1` and `S3_PUBLIC_BASE_URL` is empty, the pictures are not sent. The job stays text only and says so. It does not pretend image-to-video worked.
 
 - `backend/app/workflow/jobs.py` — `_reference_keys` and `_usable_refs`.
 - `backend/app/services/storage/store.py` — `public_url`.
@@ -89,7 +89,7 @@ A new picture or clip is another version. It does not replace the file. Under th
 
 ## Read an uploaded picture
 
-On Story, Characters and places, and Shot image, select an upload, add a prompt, and click **Read this picture**. The image bytes go to the chat model, because MinIO is not a public URL. The reply stays in that step's chat and can fill the story or create and update cards and their prompts. It does not start a paid picture job. If the selected chat model cannot see images, the chat shows that error and does not invent cards.
+On Story, Characters and places, and Shot image, select an upload, add a prompt, and click **Read this picture**. The image bytes go to the chat model, because the local object store is not a public URL. The reply stays in that step's chat and can fill the story or create and update cards and their prompts. It does not start a paid picture job. If the selected chat model cannot see images, the chat shows that error and does not invent cards.
 
 - `backend/app/workflow/vision.py`
 - `POST /api/projects/{id}/assets/{asset_id}/read`

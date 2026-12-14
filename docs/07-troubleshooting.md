@@ -78,14 +78,14 @@ curl -s http://127.0.0.1:8000/v1/models
 | 5173 | anime-GenAI-studio UI |
 | 5432 | Postgres |
 | 6379 | Redis (BullMQ) |
-| 9100 | MinIO S3 API (host; container 9000) |
-| 9101 | MinIO console |
+| 9100 | RustFS S3 API (host; container 9000) |
+| 9101 | RustFS console |
 
-Host **9000/9001** are often taken by another MinIO (`storage`). This compose maps MinIO to **9100/9101**. `STORAGE_BACKEND=local` does not need MinIO.
+Host **9000/9001** are often taken by another object store (`storage`). This compose maps RustFS to **9100/9101**. Sign in with `anime` / `anime12345`. `STORAGE_BACKEND=local` does not need RustFS.
 
 ```bash
 docker compose up -d postgres redis          # enough for API + BullMQ
-docker compose up -d minio                   # only for STORAGE_BACKEND=s3
+docker compose up -d rustfs                  # only for STORAGE_BACKEND=s3
 ```
 
 `IMAGE_PROVIDER=vllm_omni` needs `VLLM_OMNI_BASE_URL`, not `VLLM_BASE_URL`.

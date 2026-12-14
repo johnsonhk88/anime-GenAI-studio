@@ -15,7 +15,7 @@ There are **two layers**:
 | 4 | [Cloud providers](04-cloud-providers.md) | OpenRouter, reAPI, Google AI Studio, Seedance, GPT Image 2, Grok |
 | 5 | [MCP](05-mcp.md) | OpenCode / tool server |
 | 6 | [HTTP API](06-api.md) | `/api/projects`, `/api/media`, `/health`, `/generate` |
-| 7 | [Troubleshooting](07-troubleshooting.md) | Keys, ports, empty DB, MinIO, UI proxy |
+| 7 | [Troubleshooting](07-troubleshooting.md) | Keys, ports, empty DB, RustFS, UI proxy |
 | 8 | [Workflow](08-workflow.md) | Seven steps, cards, versions, voice, music, final film, storage |
 | 9 | [Continuous workflow](09-continuous-workflow.md) | Redis, BullMQ worker, daily loop |
 | 10 | [Database](10-database.md) | `DB_*`, Alembic, DBeaver, new migrations |

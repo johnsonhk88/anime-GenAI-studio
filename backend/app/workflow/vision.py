@@ -1,4 +1,4 @@
-"""Read an uploaded picture with the chat model. Bytes stay local; MinIO is not a public URL."""
+"""Read an uploaded picture with the chat model. Bytes stay local; the object store is not a public URL."""
 
 from __future__ import annotations
 

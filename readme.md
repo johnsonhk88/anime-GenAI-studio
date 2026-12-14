@@ -32,7 +32,7 @@ Code-by-code detail: [docs/11-updates.md](docs/11-updates.md).
 | Layer | What it is | Where |
 |-------|------------|--------|
 | **Studio (product)** | Seven named steps, per-card prompts, versioned pictures, per-step uploads | `frontend/` + `backend/app/api/` + `backend/app/workflow/` |
-| **Data** | Postgres (`DB_*`) + Alembic; object store local or S3/MinIO | `backend/app/db/` + `backend/app/services/storage/` |
+| **Data** | Postgres (`DB_*`) + Alembic; object store local or S3/RustFS | `backend/app/db/` + `backend/app/services/storage/` |
 | **Queue** | Inline jobs, or Redis + BullMQ worker | `backend/app/queue/` |
 | **Engines** | LLM, image, video, voice, and music (reAPI Suno, Mureka, Seed Audio) | `backend/app/services/` + mode slots |
 
@@ -55,7 +55,7 @@ Final film                  (picture + voice + ducked music)
 
 ## Prerequisites
 
-- Python 3.12+, Node 20+, Docker (Postgres; Redis/MinIO optional)
+- Python 3.12+, Node 20+, Docker (Postgres; Redis/RustFS optional)
 - Free **8000** (API) and **5173** (UI). Do not bind the API to port 800 (permission denied).
 
 ---
@@ -227,7 +227,7 @@ No `DATABASE_URL` or `REDIS_URL`. Defaults below match `docker-compose.yml`.
 
 Postgres versioning: [docs/10-database.md](docs/10-database.md). Queue worker: [docs/09-continuous-workflow.md](docs/09-continuous-workflow.md).
 
-MinIO in compose is on **9100** (API) / **9101** (console) so it does not collide with another service on 9000. `STORAGE_BACKEND=local` does not need MinIO.
+RustFS in compose is on **9100** (S3 API) / **9101** (console) so it does not collide with another service on 9000. Credentials are `anime` / `anime12345`, matching `S3_ACCESS_KEY` / `S3_SECRET_KEY`. `STORAGE_BACKEND=local` does not need RustFS.
 
 ---
 
@@ -239,7 +239,7 @@ MinIO in compose is on **9100** (API) / **9101** (console) so it does not collid
 | 8000 | This API (`uvicorn`). Also default **text** vLLM — do not run both on 8000 |
 | 5432 | Postgres |
 | 6379 | Redis |
-| 9100 / 9101 | MinIO S3 + console |
+| 9100 / 9101 | RustFS S3 + console |
 | 1234 | LM Studio (`local` mode) |
 | 8091 | vLLM-Omni images + TTS (`local`, `hybrid`) |
 | 8188 | ComfyUI video (`local`, `hybrid`) |
@@ -262,7 +262,7 @@ MinIO in compose is on **9100** (API) / **9101** (console) so it does not collid
 | [Local engines](docs/03-local-engines.md) | LM Studio, vLLM, Omni, SGLang, Strata, Comfy |
 | [Cloud providers](docs/04-cloud-providers.md) | OpenRouter, reAPI, Google AI Studio, Seedance, GPT Image 2 |
 | [MCP](docs/05-mcp.md) | OpenCode tools |
-| [Troubleshooting](docs/07-troubleshooting.md) | Keys, ports, empty DB, MinIO 9000 clash |
+| [Troubleshooting](docs/07-troubleshooting.md) | Keys, ports, empty DB, RustFS 9000 clash |
 | [Env](backend/.env.example) | Every variable |
 | [Frontend](frontend/README.md) | Vite + React + Tailwind + shadcn |
 
@@ -283,7 +283,7 @@ backend/app/services/storage/ local + S3 object store
 backend/app/services/         llm / image / video / tts / music
 backend/app/agents/           optional Deep Agents coordinator
 docs/
-docker-compose.yml            Postgres + Redis + MinIO (9100/9101)
+docker-compose.yml            Postgres + Redis + RustFS (9100/9101)
 ```
 
 ---
