@@ -536,7 +536,6 @@ export function StepPanel({
             </div>
             {card ? (
               <>
-                <p className="m-0 font-mono text-[10px] uppercase tracking-wide text-mute">{label} prompt</p>
                 <input
                   value={cardName}
                   aria-label="Card name"
@@ -544,20 +543,12 @@ export function StepPanel({
                   onChange={(event) => setCardName(event.target.value)}
                   onBlur={() => saveDrafts().catch(() => {})}
                 />
-                <Textarea
-                  value={cardPrompt}
-                  aria-label="Card prompt"
-                  placeholder="Picture prompt for this card"
-                  disabled={busy}
-                  onChange={(event) => setCardPrompt(event.target.value)}
-                  onBlur={() => saveDrafts().catch(() => {})}
-                />
                 <Button type="button" disabled={busy} onClick={() => onDeleteCard(card)}>
                   Delete this card
                 </Button>
               </>
             ) : (
-              <p className="text-[12px] text-mute">Select a card to write its prompt.</p>
+              <p className="text-[12px] text-mute">Add a person, place, or prop, then write its picture prompt below.</p>
             )}
           </div>
         )}
@@ -573,21 +564,46 @@ export function StepPanel({
             <Button type="button" disabled={busy || !project || !shotName.trim()} onClick={addShot}>
               Add shot
             </Button>
-            {selected && (
-              <Textarea
-                value={shotPrompt}
-                aria-label="Shot prompt"
-                placeholder="Picture prompt for this shot"
-                disabled={busy}
-                onChange={(event) => setShotPrompt(event.target.value)}
-                onBlur={() => saveDrafts().catch(() => {})}
-              />
-            )}
           </div>
         )}
       </div>
 
       <div className="shrink-0 space-y-2 border-b border-rule bg-panel px-4 py-2">
+        {(step === "world" || step === "shot_image" || step === "shot_video") && (
+          <div>
+            <p className="m-0 font-mono text-[10px] uppercase tracking-wide text-mute">
+              {step === "shot_video" ? "Video prompt" : "Picture prompt"}
+            </p>
+            <Textarea
+              value={step === "world" ? cardPrompt : shotPrompt}
+              aria-label={step === "shot_video" ? "Video prompt" : "Picture prompt"}
+              placeholder={
+                step === "world"
+                  ? card
+                    ? `Picture prompt for ${card.name}`
+                    : "Select a person, place, or prop"
+                  : selected
+                    ? step === "shot_video"
+                      ? "Video prompt for this shot"
+                      : "Picture prompt for this shot"
+                    : "Add a shot, then write its prompt"
+              }
+              disabled={busy || (step === "world" ? !card : !selected)}
+              className="mt-1 min-h-16"
+              onChange={(event) => (step === "world" ? setCardPrompt(event.target.value) : setShotPrompt(event.target.value))}
+              onBlur={() => saveDrafts().catch(() => {})}
+            />
+            <p className="mb-0 mt-1 text-[12px] text-mute">
+              {step === "world"
+                ? card
+                  ? `${label} · ${card.name}`
+                  : "Select a person, place, or prop."
+                : selected
+                  ? selected.caption || "Selected shot"
+                  : "Add a shot, then write its prompt."}
+            </p>
+          </div>
+        )}
         {(page.jobs || []).map((job) => (
           <div key={job.type}>
             <Button

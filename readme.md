@@ -19,11 +19,11 @@ The old studio invented Hero, Shadow Spirit, and Key prop, and a new picture rep
 | Read a picture | Image bytes go to the chat model. The reply can fill the story or the cards. It does not start a paid picture job. |
 | API trace | Each call logs method, path, status, and time. A provider call adds profile, model, task id, credits, and whether references were sent. Keys are not logged. |
 | Music engine | Cloud **Generate the music** calls reAPI `POST /audio/generations`. Models: `suno-music` (default score, two takes), `suno-sounds` (short bed), `mureka-v9-song`, `seed-audio-1-5-text-to-audio`. Instrumental by default. Hybrid and local stay on `none` until you pin `reapi`. Mock still writes silence. |
-| Still limited | Cloud image-to-image and image-to-video stay text only until `S3_PUBLIC_BASE_URL` is a host the provider can download. |
+| Cloud references | reAPI image and video jobs copy each ticked picture to a public `https://files.catbox.moe/…` URL and send that. Data URLs are rejected. A `*.trycloudflare.com` host often does not resolve on their fetcher. Local engines do not use this. |
 
 Code-by-code detail: [docs/11-updates.md](docs/11-updates.md).
 
-**Status**: usable with mocks, and with cloud engines when keys are set. Cloud music is a real reAPI audio call. Hybrid and local music stay off until you pin `reapi`. Cloud image-to-image and image-to-video stay text only until `S3_PUBLIC_BASE_URL` is a host the provider can download. Two switches decide what runs: `MOCK_PROVIDERS=true` (dry run, no keys or GPUs) and `DEFAULT_MODE` (`local` / `cloud` / `hybrid`). `backend/.env.example` ships **live** (`MOCK_PROVIDERS=false`); for the first no-key run set it to `true` — see [Configuration](#configuration-env).
+**Status**: usable with mocks, and with cloud engines when keys are set. Cloud music is a real reAPI audio call. Hybrid and local music stay off until you pin `reapi`. reAPI image and video jobs publish ticked references themselves. Other cloud providers still need `S3_PUBLIC_BASE_URL` or a tunnel. Two switches decide what runs: `MOCK_PROVIDERS=true` (dry run, no keys or GPUs) and `DEFAULT_MODE` (`local` / `cloud` / `hybrid`). `backend/.env.example` ships **live** (`MOCK_PROVIDERS=false`); for the first no-key run set it to `true` — see [Configuration](#configuration-env).
 
 ---
 
@@ -101,7 +101,7 @@ http://localhost:5173 — Vite proxies `/api` to `:8000`.
 3. **Characters and places** — add a person, place, or prop, or read an uploaded picture. Write that card's prompt, then make its picture.
 4. **Shot image** — add a shot, write its prompt, make the picture. **Shot video** turns that shot into a clip.
 5. **Voice**, **Music**, then **Final film**.
-6. An upload belongs to the step you are on. Tick it to use it as a reference. Cloud image and video jobs send those pictures only when `S3_PUBLIC_BASE_URL` is a host the provider can download. Otherwise the job says it stayed text only.
+6. An upload belongs to the step you are on. Tick it to use it as a reference. A reAPI image or video job copies that file to a public URL and sends it. Local engines do not. Other cloud providers stay text only until `S3_PUBLIC_BASE_URL` is a host they can download.
 
 What each code change added: [docs/11-updates.md](docs/11-updates.md).
 
@@ -222,12 +222,28 @@ No `DATABASE_URL` or `REDIS_URL`. Defaults below match `docker-compose.yml`.
 |-------|------|
 | Postgres | `DB_HOST` `DB_PORT` `DB_NAME` `DB_USER` `DB_PASSWORD` `DB_SCHEMA` |
 | Queue | `QUEUE_BACKEND=inline\|bullmq` · `REDIS_HOST` `REDIS_PORT` `REDIS_DB` `REDIS_USERNAME` `REDIS_PASSWORD` |
-| Storage | `STORAGE_BACKEND=local\|s3` · `S3_ENDPOINT_URL` `S3_BUCKET` `S3_ACCESS_KEY` `S3_SECRET_KEY` |
+| Storage | `STORAGE_BACKEND=local\|s3` · `S3_ENDPOINT_URL` `S3_BUCKET` `S3_ACCESS_KEY` `S3_SECRET_KEY` `S3_PUBLIC_BASE_URL` |
 | Product | `MOCK_PROVIDERS` `DEFAULT_MODE` `MAX_PIPELINE_ITERATIONS` |
 
 Postgres versioning: [docs/10-database.md](docs/10-database.md). Queue worker: [docs/09-continuous-workflow.md](docs/09-continuous-workflow.md).
 
 RustFS in compose is on **9100** (S3 API) / **9101** (console) so it does not collide with another service on 9000. Credentials are `anime` / `anime12345`, matching `S3_ACCESS_KEY` / `S3_SECRET_KEY`. `STORAGE_BACKEND=local` does not need RustFS.
+
+### Cloud reference pictures
+
+reAPI will not download `127.0.0.1`, and it rejects `data:` URLs (`20003`). Its fetcher also often cannot resolve a `*.trycloudflare.com` quick-tunnel name (`80007`).
+
+A reAPI image or video job reads the ticked file from RustFS and uploads it to catbox. The request then sends `https://files.catbox.moe/…`. No tunnel is required for that path. The copy is public while catbox keeps it. A file over 8MB is skipped. If the upload fails, the job falls back to `S3_PUBLIC_BASE_URL` and says so.
+
+Local image and video engines never use this URL. Voice and music do not need it.
+
+Other cloud providers still fetch the URL you publish. Leave `S3_PUBLIC_BASE_URL` empty, set `CLOUDFLARED_TUNNEL=true`, restart uvicorn, then from `backend/`:
+
+```bash
+python -m app.tunnel
+```
+
+That starts `cloudflared tunnel --url $S3_ENDPOINT_URL`, allows anonymous download of `projects/*` only, and prints a `https://….trycloudflare.com/anime-workflow` base. Ctrl+C, or `python -m app.tunnel stop`, closes it. The hostname changes every start. An explicit `S3_PUBLIC_BASE_URL` wins. Anyone with an object URL can download that file while the tunnel is up. Install `cloudflared`, or set `CLOUDFLARED_BIN`. A quick tunnel can be rate-limited (`429`).
 
 ---
 

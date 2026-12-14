@@ -10,7 +10,7 @@ import pytest
 from app.core.config import reset_settings
 from app.services.image.client import ImageClient, reapi_image_body
 from app.services.reapi.client import ReapiClient, ReapiError, ReapiResult
-from app.services.reapi.params import reapi_slot, resolve_tts_voice
+from app.services.reapi.params import http_urls, reference_data_url, reapi_slot, resolve_tts_voice
 from app.services.tts.client import TtsClient, reapi_tts_body
 from app.services.video.client import VideoClient, reapi_video_body
 
@@ -29,6 +29,54 @@ class TestReapiSlot:
         assert reapi_slot("minimax-h3") == "video"
         assert reapi_slot("speech-2.8-turbo") == "tts"
         assert reapi_slot("ai-essay-writer") == ""
+
+
+class TestReferenceDataUrl:
+    def test_http_urls_keep_data_urls(self):
+        kept, ignored = http_urls(["data:image/jpeg;base64,YQ==", "projects/p/a.png", "https://cdn.example/a.png"])
+        assert kept == ["data:image/jpeg;base64,YQ==", "https://cdn.example/a.png"]
+        assert ignored == ["projects/p/a.png"]
+
+    def test_stored_picture_is_published_as_https(self, monkeypatch):
+        class _Store:
+            def get(self, key):
+                if key != "projects/p/still/a.jpg":
+                    raise FileNotFoundError(key)
+                return b"\xff\xd8\xff"
+
+        monkeypatch.setattr("app.services.storage.store.get_store", lambda: _Store())
+        monkeypatch.setattr(
+            "app.services.reapi.params.host_reference",
+            lambda data, filename, content_type="image/jpeg": "https://files.catbox.moe/ref.jpg",
+        )
+        from app.workflow.jobs import _reapi_public_refs
+
+        sent, note = _reapi_public_refs(["projects/p/still/a.jpg", "projects/missing.png"])
+        assert sent == ["https://files.catbox.moe/ref.jpg"]
+        assert "not be read" in note
+
+    def test_data_url_is_sent_on_gpt_image(self):
+        data_url = reference_data_url(b"\xff\xd8\xff", "image/jpeg")
+        body, ignored = reapi_image_body(
+            model="gpt-image-2.5-flare",
+            prompt="a fox",
+            size="1024x1024",
+            image_urls=[data_url],
+        )
+        assert body["image_urls"] == [data_url]
+        assert data_url.startswith("data:image/jpeg;base64,")
+        assert ignored == []
+        video, ignored_video, _notes = reapi_video_body(
+            model="doubao-seedance-2.0-fast-face",
+            prompt="a fox",
+            duration=5,
+            resolution="720p",
+            aspect_ratio="16:9",
+            generate_audio=False,
+            image_urls=[data_url],
+        )
+        assert video["image_urls"] == [data_url]
+        assert ignored_video == []
 
 
 class TestImageBodies:

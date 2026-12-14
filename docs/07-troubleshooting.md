@@ -10,7 +10,7 @@ Boxed `ConfigurationError` for an **active** slot. Workflow chat with `MOCK_PROV
 - Opt-in OpenAI TTS → `OPENAI_API_KEY` when `TTS_PROFILE=openai_speech`
 - Opt-in Seedance → `VIDEO_PROVIDER=seedance_2.5` plus `OPENROUTER_API_KEY` (or direct Seedance keys)
 - Opt-in GPT Image 2 → `IMAGE_PROVIDER=gpt_image_2` plus `OPENAI_API_KEY`
-- reAPI reference stills ignored → this install has no public URL. Set `STORAGE_BACKEND=s3` and `S3_PUBLIC_BASE_URL` to a host reAPI can download. The job stays text only and says so. Do not treat a text-only result as image-to-video.
+- reAPI `image_urls` must be a public http(s) URL. Data URLs are rejected (`20003`). A `*.trycloudflare.com` host often does not resolve on reAPI's fetcher (`80007`). reAPI jobs upload the stored picture to catbox and send `https://files.catbox.moe/…`. Other cloud providers still use `S3_PUBLIC_BASE_URL` or `python -m app.tunnel`. A file over 8MB is skipped.
 - API trace lines are on stderr: `api METHOD /path STATUS ms` and `provider profile= model= task_id= credits= references=`. Keys are not logged. `/api/media/...` is logged as `/api/media/…`.
 - BullMQ retries a failed reAPI job as a new charged task. Prefer `QUEUE_BACKEND=inline`, or set `QUEUE_ATTEMPTS=1`.
 - Direct Seedance → `SEEDANCE_BASE_URL` + `SEEDANCE_API_KEY`

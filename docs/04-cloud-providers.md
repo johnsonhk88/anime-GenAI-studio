@@ -36,7 +36,18 @@ Page slugs are not wire ids. `gpt-image-2.5` is not a model id; Flare is `gpt-im
 - `speech-2.8-*` — `voice_setting.voice_id`. Speaker names use `REAPI_TTS_VOICE`, or `REAPI_TTS_VOICE_MAP` as JSON. A value that already looks like `English_Trustworthy_Man` is sent as-is. `ref_audio` is not a clone on this model.
 - Music models on the same audio endpoint: `suno-music` (Suno V6 score, two takes), `suno-sounds` (short looping bed), `mureka-v9-song` (lyrics plus style), `seed-audio-1-5-text-to-audio` (needs one quoted spoken line; the client adds a short cue if the prompt has none). Stem splitters, vocal removers, and ASR are not the Generate button.
 
-Reference images must be public HTTP(S) URLs. Local storage cannot publish one, so clips fall back to text-to-video. Set `STORAGE_BACKEND=s3` and `S3_PUBLIC_BASE_URL` to send stored stills.
+Reference images must be public HTTP(S) URLs. reAPI rejects `data:` URLs (`20003`). A `*.trycloudflare.com` host often does not resolve on their fetcher (`80007`).
+
+reAPI image and video jobs do not use the tunnel for this. They read the ticked file from RustFS, upload it to catbox, and send `https://files.catbox.moe/…`. A file over 8MB is skipped. If that upload fails, the job falls back to `S3_PUBLIC_BASE_URL` and says so. Local image and video engines do not use a public URL.
+
+Other cloud providers still need a host they can download:
+
+```bash
+# backend/.env: CLOUDFLARED_TUNNEL=true, S3_PUBLIC_BASE_URL empty
+python -m app.tunnel
+```
+
+The command tunnels `S3_ENDPOINT_URL` (RustFS on `9100`) and allows anonymous `GET` of `projects/*`. Those jobs then send `https://….trycloudflare.com/<bucket>/projects/…`. Ctrl+C closes it. A set `S3_PUBLIC_BASE_URL` wins over the tunnel. Do not expect reAPI to fetch that hostname.
 
 Outputs are downloaded into the project store. CDN links expire. Polling is synchronous inside the job (image timeout 300s, video 900s, audio 300s, every `REAPI_POLL_INTERVAL` seconds). With BullMQ, `QUEUE_ATTEMPTS` resubmits a failed job and can charge again — use `QUEUE_BACKEND=inline` or `QUEUE_ATTEMPTS=1`.
 

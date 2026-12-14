@@ -304,7 +304,10 @@ def _reapi_video(
     }
     if ignored:
         extra["ignored_image_urls"] = ignored
-        extra["note"] = "reAPI only accepts public HTTP(S) reference URLs; set S3_PUBLIC_BASE_URL to use stored stills"
+        extra["note"] = (
+            "reAPI only accepts public HTTP(S) reference URLs; "
+            "set S3_PUBLIC_BASE_URL or start the cloudflared tunnel"
+        )
     return VideoResult(
         clip_path=stored.key,
         provider="reapi",

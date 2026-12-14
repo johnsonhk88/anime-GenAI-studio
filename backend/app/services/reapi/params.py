@@ -225,11 +225,42 @@ def http_urls(values: list[str] | None) -> tuple[list[str], list[str]]:
         text = str(item or "").strip()
         if not text:
             continue
-        if text.startswith(("http://", "https://")):
+        if text.startswith(("http://", "https://", "data:")):
             kept.append(text)
         else:
             ignored.append(text)
     return kept, ignored
+
+
+def reference_data_url(data: bytes, content_type: str) -> str:
+    """Inline bytes as a data URL. reAPI rejects these; kept for local callers."""
+    import base64
+
+    mime = (content_type or "image/png").split(";", 1)[0].strip() or "image/png"
+    return f"data:{mime};base64,{base64.b64encode(data).decode('ascii')}"
+
+
+def host_reference(data: bytes, filename: str, content_type: str = "image/jpeg") -> str:
+    """Put a picture on a public host reAPI can download.
+
+    reAPI rejects data URLs, and its fetcher often cannot resolve a
+    trycloudflare.com quick-tunnel name. Catbox returns a plain https URL.
+    """
+    import httpx
+
+    name = (filename or "reference.jpg").rsplit("/", 1)[-1] or "reference.jpg"
+    mime = (content_type or "image/jpeg").split(";", 1)[0].strip() or "image/jpeg"
+    response = httpx.post(
+        "https://catbox.moe/user/api.php",
+        data={"reqtype": "fileupload"},
+        files={"fileToUpload": (name, data, mime)},
+        timeout=60.0,
+    )
+    response.raise_for_status()
+    url = response.text.strip()
+    if not url.startswith("https://"):
+        raise RuntimeError(url or "reference host did not return a URL")
+    return url
 
 
 def looks_like_voice_id(voice: str) -> bool:

@@ -45,10 +45,10 @@ An upload is stored in the object store for one step. It can be opened, ticked a
 
 ## Reference pictures, or text only
 
-Image and video jobs can send several ticked pictures. reAPI accepts only a public HTTP(S) URL. If the object store is `127.0.0.1` and `S3_PUBLIC_BASE_URL` is empty, the pictures are not sent. The job stays text only and says so. It does not pretend image-to-video worked.
+Image and video jobs can send several ticked pictures. reAPI accepts only a public HTTP(S) URL. It rejects `data:` URLs, and its fetcher often cannot resolve a quick-tunnel host. A reAPI job copies the stored file to catbox and sends that URL. It does not pretend image-to-video worked if the copy fails. Local image and video engines do not use a public URL. Other cloud providers still need `S3_PUBLIC_BASE_URL` or a tunnel.
 
 - `backend/app/workflow/jobs.py` — `_reference_keys` and `_usable_refs`.
-- `backend/app/services/storage/store.py` — `public_url`.
+- `backend/app/services/storage/store.py` — `public_url`. reAPI does not use this for references. See [Cloud reference pictures](#cloud-reference-pictures).
 - [04-cloud-providers.md](04-cloud-providers.md) — the public-URL rule.
 
 ## A failed provider call is failed
@@ -123,8 +123,27 @@ Stem splitters, vocal removers, voice changers, and ASR are on the reAPI audio p
 - `backend/alembic/versions/20261214_0006_music_engine.py` — project pins.
 - Engine bar **Music** row. `MUSIC_PROFILE` / `MUSIC_MODEL` override the mode default.
 
+## Cloud reference pictures
+
+reAPI image and video jobs need a public `http(s)` URL. Three things do not work:
+
+- RustFS on `127.0.0.1`. Their servers cannot download it.
+- `data:image/…;base64,…`. The gateway returns `20003`.
+- `https://….trycloudflare.com/…`. The gateway accepts it, then the fetcher often cannot resolve the host (`80007`).
+
+The job reads the ticked file from RustFS and uploads it to catbox. `image_urls` then contains `https://files.catbox.moe/…`. That host answers a plain GET. The copy is public while catbox keeps it. A file over 8MB is skipped. If the upload fails, the job sends `S3_PUBLIC_BASE_URL` and says the tunnel host may not resolve.
+
+Local engines do not call this. Voice and music do not need it.
+
+`python -m app.tunnel` is still there for other cloud providers. It opens a Cloudflare quick tunnel to `S3_ENDPOINT_URL`, allows anonymous `GET` of `projects/*`, and writes the public base. `CLOUDFLARED_TUNNEL=true` with `S3_PUBLIC_BASE_URL` empty makes those jobs read it. A set `S3_PUBLIC_BASE_URL` wins. Ctrl+C or `python -m app.tunnel stop` closes it. Do not use that hostname for reAPI.
+
+- `backend/app/workflow/jobs.py` — `_reapi_public_refs`.
+- `backend/app/services/reapi/params.py` — `host_reference`.
+- `backend/app/services/storage/tunnel.py` — tunnel for non-reAPI providers.
+- `backend/app/tunnel.py` — `python -m app.tunnel`.
+
 ## Still not done
 
 - A local music model. Cloud music uses reAPI Suno. Hybrid and local stay on `none` until you pin `reapi`.
-- Image-to-image and image-to-video cannot reach reAPI until `S3_PUBLIC_BASE_URL` is a host reAPI can download.
+- Non-reAPI cloud image-to-image and image-to-video stay text only until `S3_PUBLIC_BASE_URL` is set or `python -m app.tunnel` is running with `CLOUDFLARED_TUNNEL=true`. reAPI publishes its own reference URL.
 - There is no lock checkbox on a card yet.

@@ -147,7 +147,13 @@ export function StepPreview({ step, project, selected, preview, cardKey, onSelec
             onError={() => setFailed(selected.still_url)}
           />
         ) : (
-          <Empty>{stillFailed ? "Could not preview this picture." : "No picture for this shot yet. Use Make this shot's picture."}</Empty>
+          <Empty>
+            {stillFailed
+              ? "Could not preview this picture."
+              : selected
+                ? "No picture for this shot yet. Use Make this shot's picture."
+                : "Add a shot, then write its prompt."}
+          </Empty>
         )}
       </Stage>
     );
@@ -163,7 +169,9 @@ export function StepPreview({ step, project, selected, preview, cardKey, onSelec
         ) : picture ? (
           <img src={picture} alt={selected?.caption || "shot picture"} className="max-h-full max-w-full" />
         ) : (
-          <Empty>No video for this shot yet. The picture is on Shot image, not here.</Empty>
+          <Empty>
+            {selected ? "No video for this shot yet. The picture is on Shot image, not here." : "Add a shot, then write its prompt."}
+          </Empty>
         )}
       </Stage>
     );

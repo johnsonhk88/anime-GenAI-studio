@@ -127,6 +127,9 @@ class Settings(BaseSettings):
     s3_secret_key: Optional[str] = None
     s3_region: str = "us-east-1"
     s3_public_base_url: Optional[str] = None
+    # Quick tunnel for cloud reference stills. Local image/video engines do not use it.
+    cloudflared_tunnel: bool = False
+    cloudflared_bin: str = "cloudflared"
 
     langsmith_tracing: bool = False
     langsmith_api_key: Optional[str] = None
@@ -395,6 +398,8 @@ def _validate_storage(settings: Settings) -> None:
     if backend not in {"local", "s3"}:
         raise ConfigurationError("STORAGE_BACKEND must be 'local' or 's3'")
     settings.storage_backend = backend
+    if settings.cloudflared_tunnel and backend != "s3":
+        raise ConfigurationError("CLOUDFLARED_TUNNEL requires STORAGE_BACKEND=s3")
     if backend != "s3":
         return
     if not (settings.s3_bucket or "").strip():

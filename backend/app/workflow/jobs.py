@@ -153,6 +153,7 @@ def _commit_media(db: Session, project: Project, row, owner_type: str, kind: str
 
 
 _TEXT_ONLY = {"nano_banana_2": "image", "gemini_omni": "video", "veo": "video"}
+_REF_BYTE_CAP = 8_000_000
 
 
 def _reference_keys(project: Project, step: str) -> list[str]:
@@ -176,6 +177,50 @@ def _reference_keys(project: Project, step: str) -> list[str]:
     return keys
 
 
+def _reapi_public_refs(keys: list[str]) -> tuple[list[str], str]:
+    """Publish stored pictures to a public https URL. reAPI rejects data URLs."""
+    from pathlib import Path
+
+    from app.services.reapi.params import host_reference
+    from app.services.storage.keys import guess_content_type
+    from app.services.storage.store import get_store, public_url
+
+    store = get_store()
+    sent: list[str] = []
+    notes: list[str] = []
+    for key in keys:
+        text = str(key or "").strip()
+        if not text:
+            continue
+        if text.startswith("data:"):
+            notes.append("reAPI rejected an inline picture. A public https URL is required.")
+            continue
+        if text.startswith(("http://", "https://")):
+            sent.append(text)
+            continue
+        try:
+            data = store.get(text)
+        except Exception:
+            notes.append("A reference picture could not be read from storage, so it was not sent.")
+            continue
+        if len(data) > _REF_BYTE_CAP:
+            notes.append("A reference picture is over 8MB, so it was not sent.")
+            continue
+        ctype = guess_content_type(text, "image/jpeg")
+        if not ctype.startswith("image/"):
+            ctype = "image/jpeg"
+        try:
+            sent.append(host_reference(data, Path(text).name, ctype))
+        except Exception:
+            public = public_url(text)
+            if public:
+                sent.append(public)
+                notes.append("The public file host failed. The tunnel URL was sent, and reAPI may not resolve it.")
+            else:
+                notes.append("The reference picture could not be published to a public URL.")
+    return sent, " ".join(dict.fromkeys(notes))
+
+
 def _usable_refs(keys: list[str], provider: str) -> tuple[list[str], str]:
     from app.services.storage.store import public_url
 
@@ -183,6 +228,8 @@ def _usable_refs(keys: list[str], provider: str) -> tuple[list[str], str]:
         if keys:
             return [], f"{provider} is text-only. Reference pictures were not sent."
         return [], ""
+    if provider == "reapi":
+        return _reapi_public_refs(keys)
     sent = []
     skipped = []
     for key in keys:
@@ -195,7 +242,8 @@ def _usable_refs(keys: list[str], provider: str) -> tuple[list[str], str]:
     if skipped:
         note = (
             "Reference pictures were not sent because this install has no public URL "
-            "(set S3_PUBLIC_BASE_URL to a host the provider can download). Text only was used."
+            "(set S3_PUBLIC_BASE_URL, or CLOUDFLARED_TUNNEL=true and run python -m app.tunnel). "
+            "Text only was used."
         )
     return sent, note
 

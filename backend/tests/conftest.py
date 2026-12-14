@@ -56,6 +56,9 @@ def isolate_settings(monkeypatch, tmp_path):
         "REAPI_IMAGE_QUALITY",
         "REAPI_VIDEO_RESOLUTION",
         "S3_PUBLIC_BASE_URL",
+        "CLOUDFLARED_TUNNEL",
+        "CLOUDFLARED_BIN",
+        "CLOUDFLARED_STATE",
     ):
         monkeypatch.delenv(key, raising=False)
     reset_settings()

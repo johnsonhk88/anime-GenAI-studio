@@ -54,15 +54,21 @@ def public_url(key: str | None) -> str:
     """Public HTTP(S) URL for a stored object, or "" when this install cannot publish one.
 
     reAPI accepts only public URLs. Local storage has no public host, so reference
-    stills stay text-only unless STORAGE_BACKEND=s3 and S3_PUBLIC_BASE_URL is set.
+    stills stay text-only unless STORAGE_BACKEND=s3 and a public base is set.
+    S3_PUBLIC_BASE_URL wins. Otherwise CLOUDFLARED_TUNNEL=true reads the URL
+    published by `python -m app.tunnel`. Local image and video engines do not use it.
     """
     if not key:
         return ""
     value = str(key).strip()
-    if value.startswith(("http://", "https://")):
+    if value.startswith(("http://", "https://", "data:")):
         return value
     settings = get_settings()
     base = (settings.s3_public_base_url or "").strip()
+    if not base and settings.cloudflared_tunnel and settings.storage_backend == "s3":
+        from app.services.storage.tunnel import live_public_base
+
+        base = live_public_base()
     if settings.storage_backend != "s3" or not base:
         return ""
     try:

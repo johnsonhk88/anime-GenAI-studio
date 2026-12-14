@@ -48,7 +48,7 @@ The page names are the function, not film jargon. What each code change added: [
 4. **Shot image**, then **Shot video.** Add a shot, write its prompt, make the picture, then the video. Length is 4–15 seconds.
 5. **Voice**, **Music**, **Final film.** Music uses the music engine. Cloud `reapi` can call `suno-music`, `suno-sounds`, `mureka-v9-song`, or `seed-audio-1-5-text-to-audio`. The first take is current. `none` fails the job instead of saving silence.
 6. Remaking a picture or clip adds a version. Click **Use** to make one current. The current file is what later steps can use as a reference.
-7. Uploads belong to the step you are on. Tick several as references. Cloud providers need a public URL (`S3_PUBLIC_BASE_URL`) or the job stays text only and says so.
+7. Uploads belong to the step you are on. Tick several as references. A reAPI image or video job copies each ticked file to `https://files.catbox.moe/…` and sends that. Other cloud providers need `S3_PUBLIC_BASE_URL` or `python -m app.tunnel`, or the job stays text only and says so. Local engines do not need a public URL.
 8. **Delete project** removes the rows and the objects under `projects/{id}/`.
 
 Follow-ups that still enqueue from chat: `VO text: …`, `regen VO audio`, `BGM: …`, `mix`. Saying only "scene" or "prop" does not create a template card.
@@ -127,5 +127,5 @@ Pytest keeps `QUEUE_BACKEND=inline` (no Redis).
 ## Not in this slice
 
 - A local music model. Hybrid and local stay on `none` until you pin `reapi`.
-- Cloud image-to-image and image-to-video until `S3_PUBLIC_BASE_URL` is a host the provider can download.
+- Non-reAPI cloud image-to-image and image-to-video until `S3_PUBLIC_BASE_URL` or a cloudflared tunnel is up. reAPI publishes its own reference URL. Local engines do not need one.
 - A lock checkbox on a card. Prompts are edited on the card, not only in chat.

@@ -111,6 +111,18 @@ export default function App() {
     if (!selectedId && panels[0]) setSelectedId(panels[0].id);
   }, [panels, selectedId]);
 
+  useEffect(() => {
+    if (step !== "world" || cardKey || !project) return;
+    const first = project.characters?.[0]
+      ? ["character", project.characters[0]]
+      : project.scenes?.[0]
+        ? ["scene", project.scenes[0]]
+        : project.objects?.[0]
+          ? ["object", project.objects[0]]
+          : null;
+    if (first) setCardKey(`${first[0]}:${first[1].id}`);
+  }, [step, cardKey, project]);
+
   async function onCreate() {
     pollRef.current += 1;
     setBusy(true);
