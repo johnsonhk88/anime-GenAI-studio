@@ -152,7 +152,7 @@ export function StepPreview({ step, project, selected, preview, cardKey, onSelec
               ? "Could not preview this picture."
               : selected
                 ? "No picture for this shot yet. Use Make this shot's picture."
-                : "Add a shot, then write its prompt."}
+                : "Write the picture prompt on the right. That creates the shot."}
           </Empty>
         )}
       </Stage>
@@ -170,7 +170,7 @@ export function StepPreview({ step, project, selected, preview, cardKey, onSelec
           <img src={picture} alt={selected?.caption || "shot picture"} className="max-h-full max-w-full" />
         ) : (
           <Empty>
-            {selected ? "No video for this shot yet. The picture is on Shot image, not here." : "Add a shot, then write its prompt."}
+            {selected ? "No video for this shot yet. The picture is on Shot image, not here." : "Write the video prompt on the right. That creates the shot."}
           </Empty>
         )}
       </Stage>
@@ -245,7 +245,7 @@ function ShotThumb({ panel }) {
 }
 
 export function ShotPicker({ panels, selectedId, onSelect }) {
-  if (!panels.length) return <p className="px-4 py-2 text-sm text-mute">Shots appear after the story is written.</p>;
+  if (!panels.length) return <p className="px-4 py-2 text-sm text-mute">No shots yet. Write a prompt on the right to add the first one.</p>;
   return (
     <ol className="mx-4 mb-2 mt-2 flex shrink-0 list-none gap-2 overflow-auto p-0">
       {panels.map((panel) => (

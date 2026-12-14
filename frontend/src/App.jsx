@@ -313,14 +313,15 @@ export default function App() {
     }
   }
 
-  async function onCreatePanel(caption) {
+  async function onCreatePanel(caption, prompt = "") {
     setBusy(true);
     setError("");
     try {
-      const updated = await api.createPanel(project.id, { caption, duration: 5 });
+      const updated = await api.createPanel(project.id, { caption, prompt, duration: 5 });
       setProject(updated);
       const created = [...(updated.panels || [])].sort((a, b) => b.order - a.order)[0];
       if (created) setSelectedId(created.id);
+      return created;
     } catch (err) {
       setError(err.message);
       throw err;

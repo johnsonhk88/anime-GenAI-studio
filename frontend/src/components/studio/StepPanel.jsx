@@ -306,15 +306,23 @@ export function StepPanel({
       if (cardPrompt !== (card.prompt || "")) body.prompt = cardPrompt;
       if (Object.keys(body).length) await onPatchCard(card.kind, card.id, body);
     }
-    if (selected && (step === "shot_image" || step === "shot_video") && shotPrompt !== (selected.prompt || "")) {
-      await onPatchPanel(selected.id, { prompt: shotPrompt });
+    if (step !== "shot_image" && step !== "shot_video") return selected?.id || "";
+    if (selected) {
+      if (shotPrompt !== (selected.prompt || "")) await onPatchPanel(selected.id, { prompt: shotPrompt });
+      return selected.id;
     }
+    if (!shotPrompt.trim() && !shotName.trim()) return "";
+    const created = await onCreatePanel(shotName.trim() || "Shot 1", shotPrompt);
+    setShotName("");
+    return created?.id || "";
   }
 
   async function run(job) {
     try {
-      await saveDrafts();
-      onJob(job.type, jobTarget(job, card, selected));
+      const shotId = await saveDrafts();
+      const target = job.needsShot ? shotId || selected?.id || "" : jobTarget(job, card, selected);
+      if (job.needsShot && !target) return;
+      onJob(job.type, target);
     } catch {
       // The page already shows the error.
     }
@@ -331,7 +339,7 @@ export function StepPanel({
 
   async function addShot() {
     try {
-      await onCreatePanel(shotName.trim());
+      await onCreatePanel(shotName.trim() || "Shot 1", shotPrompt);
       setShotName("");
     } catch {
       // The page already shows the error.
@@ -552,20 +560,6 @@ export function StepPanel({
             )}
           </div>
         )}
-        {(step === "shot_image" || step === "shot_video") && (
-          <div className="mt-3 space-y-1.5">
-            <input
-              value={shotName}
-              onChange={(event) => setShotName(event.target.value)}
-              placeholder="Shot name"
-              aria-label="New shot name"
-              className={FIELD}
-            />
-            <Button type="button" disabled={busy || !project || !shotName.trim()} onClick={addShot}>
-              Add shot
-            </Button>
-          </div>
-        )}
       </div>
 
       <div className="shrink-0 space-y-2 border-b border-rule bg-panel px-4 py-2">
@@ -582,17 +576,29 @@ export function StepPanel({
                   ? card
                     ? `Picture prompt for ${card.name}`
                     : "Select a person, place, or prop"
-                  : selected
-                    ? step === "shot_video"
-                      ? "Video prompt for this shot"
-                      : "Picture prompt for this shot"
-                    : "Add a shot, then write its prompt"
+                  : step === "shot_video"
+                    ? "Video prompt for this shot"
+                    : "Picture prompt for this shot"
               }
-              disabled={busy || (step === "world" ? !card : !selected)}
+              disabled={busy || (step === "world" && !card)}
               className="mt-1 min-h-16"
               onChange={(event) => (step === "world" ? setCardPrompt(event.target.value) : setShotPrompt(event.target.value))}
               onBlur={() => saveDrafts().catch(() => {})}
             />
+            {(step === "shot_image" || step === "shot_video") && (
+              <div className="mt-1 flex gap-1">
+                <input
+                  value={shotName}
+                  onChange={(event) => setShotName(event.target.value)}
+                  placeholder={selected ? "New shot name" : "Shot name"}
+                  aria-label="New shot name"
+                  className={FIELD}
+                />
+                <Button type="button" disabled={busy || !project || (!shotName.trim() && !shotPrompt.trim())} onClick={addShot}>
+                  Add shot
+                </Button>
+              </div>
+            )}
             <p className="mb-0 mt-1 text-[12px] text-mute">
               {step === "world"
                 ? card
@@ -600,14 +606,14 @@ export function StepPanel({
                   : "Select a person, place, or prop."
                 : selected
                   ? selected.caption || "Selected shot"
-                  : "Add a shot, then write its prompt."}
+                  : "Leaving this box creates the shot and saves the prompt."}
             </p>
           </div>
         )}
         {(page.jobs || []).map((job) => (
           <div key={job.type}>
             <Button
-              disabled={busy || !project || (job.needsShot && !selected)}
+              disabled={busy || !project || (job.needsShot && !selected && !shotPrompt.trim())}
               onClick={() => run(job)}
             >
               {job.label}
